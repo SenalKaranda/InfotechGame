@@ -1,8 +1,8 @@
 import type { DrawItem, ShadowItem } from '../render/stackRenderer';
-import { CHARACTER_ROWS, ROW } from '../voxel/palette';
+import { CHARACTER_ROWS, IT_ROWS, ROW } from '../voxel/palette';
 import { VOX_PER_M } from '../voxel/model';
 import { WALL_H } from '../voxel/models';
-import type { Layout, PropDef, SeatDef, Waypoint } from './layout';
+import { IT_LANE_X, IT_ZONE, type Layout, type PropDef, type SeatDef, type Waypoint } from './layout';
 import { puppetHeadTop, puppetParts, type Pose } from './puppet';
 
 /**
@@ -18,9 +18,13 @@ const CUT_HEIGHT = 4;
 
 export type PickKind = 'prop' | 'person' | 'slot';
 
+export type PersonRole = 'employee' | 'it' | 'player';
+
 export interface PickInfo {
   kind: PickKind;
   name: string;
+  /** For people: who they are to you. */
+  role?: PersonRole;
   /** Slot id for slot props / markers; character id for people. */
   ref?: string;
 }
@@ -56,6 +60,8 @@ export interface SceneTargets {
   filledSlots: Set<string>;
   /** 0..1 how frantic things are; makes people move faster. */
   stress: number;
+  /** Names of hired techs, in hiring order, so the 3D view and the roster agree. */
+  itNames?: string[];
 }
 
 const FIRST = ['Alex', 'Sam', 'Priya', 'Jordan', 'Mei', 'Tom', 'Ade', 'Lena', 'Raj', 'Chris', 'Noor', 'Dev', 'Ola', 'Kim', 'Luis', 'Hana', 'Ben', 'Zoe', 'Omar', 'Ines', 'Kai', 'Ruth', 'Theo', 'Yuki'];
@@ -83,15 +89,45 @@ function nearestAisle(x: number): number {
   return best;
 }
 
+function inIT(x: number, y: number): boolean {
+  return x > IT_ZONE.x0 * M && y < (IT_ZONE.y1 - 0.6) * M;
+}
+
+/** From a spot inside the IT area out to the corridor, never through the partition. */
+function itExitPath(x: number, y: number): Waypoint[] {
+  // Back-row seats go round the front-row desks via the lane between them.
+  if (y < 4 * M) return [{ x: IT_LANE_X * M, y }, { x: IT_LANE_X * M, y: CORRIDOR_Y }];
+  return [{ x, y: CORRIDOR_Y }];
+}
+
 /** Manhattan route via the vertical aisles and the central corridor. */
 function route(fx: number, fy: number, to: Waypoint): Waypoint[] {
-  const a1 = nearestAisle(fx);
-  const a2 = nearestAisle(to.x);
-  const pts: Waypoint[] = [{ x: a1, y: fy }];
-  if (a1 !== a2) pts.push({ x: a1, y: CORRIDOR_Y }, { x: a2, y: CORRIDOR_Y });
-  pts.push({ x: a2, y: to.y });
-  // Closet is reached through its door on the y = 11 m wall.
-  if (to.x > 18 * M && to.y > 11 * M) pts.push({ x: 19.5 * M, y: 10.3 * M }, { x: 19.5 * M, y: 11.8 * M });
+  const pts: Waypoint[] = [];
+  let cx = fx;
+  let cy = fy;
+  if (inIT(fx, fy)) {
+    pts.push(...itExitPath(fx, fy));
+    cx = pts[pts.length - 1].x;
+    cy = CORRIDOR_Y;
+  }
+  // Into the IT area: the exit path, reversed (its first point is on the corridor).
+  const entry = inIT(to.x, to.y) ? itExitPath(to.x, to.y).reverse() : null;
+  const destX = entry ? entry[0].x : to.x;
+  const onCorridor = cy === CORRIDOR_Y;
+  const a2 = entry ? null : nearestAisle(destX);
+  if (!onCorridor) {
+    const a1 = nearestAisle(cx);
+    pts.push({ x: a1, y: cy });
+    if (entry || a1 !== a2) pts.push({ x: a1, y: CORRIDOR_Y });
+  }
+  if (entry) {
+    pts.push(...entry);
+  } else {
+    if (onCorridor || pts[pts.length - 1]?.y === CORRIDOR_Y) pts.push({ x: a2!, y: CORRIDOR_Y });
+    pts.push({ x: a2!, y: to.y });
+    // Closet is reached through its door on the y = 11 m wall.
+    if (to.x > 18 * M && to.y > 11 * M) pts.push({ x: 19.5 * M, y: 10.3 * M }, { x: 19.5 * M, y: 11.8 * M });
+  }
   pts.push({ x: to.x, y: to.y });
   return pts;
 }
@@ -132,16 +168,15 @@ export class Scene {
     const empSeats = layout.seats.filter((s) => s.kind === 'employee');
     empSeats.forEach((seat, i) => this.addCharacter('employee', seat, CHARACTER_ROWS[i % CHARACTER_ROWS.length], i));
     const playerSeat = layout.seats.find((s) => s.kind === 'player')!;
-    this.addCharacter('player', playerSeat, ROW.PLAYER, 99, 'You (IT Manager)');
-    layout.seats.filter((s) => s.kind === 'it').forEach((seat, i) => this.addCharacter('it', seat, ROW.IT_STAFF, 200 + i));
+    this.addCharacter('player', playerSeat, ROW.PLAYER, 99, 'You');
+    layout.seats.filter((s) => s.kind === 'it').forEach((seat, i) => this.addCharacter('it', seat, IT_ROWS[i % IT_ROWS.length], 200 + i));
   }
 
   private addCharacter(role: Role, seat: SeatDef, palRow: number, n: number, name?: string): void {
     const id = `${role}_${n}`;
     const pickId = this.nextPick++;
     const nm = name ?? `${FIRST[(n * 7 + 3) % FIRST.length]} ${LAST[(n * 5 + 1) % LAST.length]}.`;
-    const roleName = role === 'it' ? 'IT Support' : role === 'employee' ? 'Employee' : '';
-    this.pickInfo.set(pickId, { kind: 'person', name: roleName ? `${nm} (${roleName})` : nm, ref: id });
+    this.pickInfo.set(pickId, { kind: 'person', name: nm, role, ref: id });
     this.characters.push({
       id, name: nm, role, palRow, seat,
       x: seat.x, y: seat.y, yaw: seat.yaw, phase: this.rng() * 10,
@@ -206,7 +241,16 @@ export class Scene {
     const its = this.characters.filter((c) => c.role === 'it');
     const filled = this.targets.filledSlots;
     const eligible = its.filter((c) => c.seat?.slot && filled.has(c.seat.slot));
-    const wanted = new Set(eligible.slice(0, this.targets.itStaff));
+    const wantedList = eligible.slice(0, this.targets.itStaff);
+    const wanted = new Set(wantedList);
+    // Show the sim's tech names, not invented ones.
+    wantedList.forEach((c, i) => {
+      const nm = this.targets.itNames?.[i];
+      if (nm && c.name !== nm) {
+        c.name = nm;
+        this.pickInfo.set(c.pickId, { kind: 'person', name: nm, role: 'it', ref: c.id });
+      }
+    });
     for (const c of its) {
       const want = wanted.has(c);
       if (want && !c.present) {
@@ -394,7 +438,11 @@ export class Scene {
     }
     for (const c of this.characters) {
       if (!c.present) continue;
-      puppetParts({ x: c.x, y: c.y, yaw: c.yaw, pose: c.pose, phase: c.phase, palRow: c.palRow, pickId: c.pickId, flags: flagsFor(c.pickId) }, items, shadows);
+      puppetParts(
+        { x: c.x, y: c.y, yaw: c.yaw, pose: c.pose, phase: c.phase, palRow: c.palRow, pickId: c.pickId, flags: flagsFor(c.pickId), headset: c.role !== 'employee' },
+        items,
+        shadows,
+      );
       if (c.ticket) {
         const urgent = this.targets.stress > 0.6;
         items.push({

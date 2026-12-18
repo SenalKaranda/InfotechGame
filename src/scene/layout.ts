@@ -100,6 +100,14 @@ function wallRun(walls: WallDef[], axis: 'x' | 'y', fixed: number, from: number,
   }
 }
 
+/**
+ * The IT department's area (metres): its own floor, a partition on the open-plan side,
+ * open to the corridor. Characters inside leave through the lanes in `itExitPath`.
+ */
+export const IT_ZONE = { x0: 15, x1: 22, y0: 0, y1: 7 };
+/** Gap between the two rows of IT desks, used as the walkway out of the back row. */
+export const IT_LANE_X = 18.4;
+
 export function buildStartupLayout(): Layout {
   const W = 22;
   const D = 15;
@@ -108,7 +116,8 @@ export function buildStartupLayout(): Layout {
   const isKitchen = (x: number, y: number) => x < 5 && y >= 11;
   for (let y = 0; y < D; y++)
     for (let x = 0; x < W; x++) {
-      const model = isCloset(x, y) ? 'floor_raised' : isKitchen(x, y) ? 'floor_lino' : 'floor_carpet';
+      const isIT = x >= IT_ZONE.x0 && y < IT_ZONE.y1;
+      const model = isCloset(x, y) ? 'floor_raised' : isKitchen(x, y) ? 'floor_lino' : isIT ? 'floor_it' : 'floor_carpet';
       floors.push(prop(model, x + 0.5, y + 0.5, 0, -1, 'Floor'));
     }
 
@@ -148,7 +157,10 @@ export function buildStartupLayout(): Layout {
   props.push(prop('mug', 11.9, 9.9, 0.4, 12, 'Mug'));
   props.push(prop('paper_s', 10.0, 10.0, 0.2, 12, 'Printouts nobody will read'));
 
-  // ── IT corner (SE): your desk + IT desk slots ──
+  // ── IT department (SE): your desk + IT desk slots, behind a partition ──
+  // Partition on the open-plan side (x = 15 m), stopping short of the corridor.
+  for (const y of [0.75, 2.25, 3.75, 5.25, 5.65]) props.push(prop('cubicle_wall', IT_ZONE.x0, y, PI / 2, 0, 'Partition: IT department'));
+  props.push(prop('sign_it', 15.5, 6.55, 0, 0, 'IT department sign', { shadow: [5, 2, 0.25] }));
   const player = deskSet(19.6, 2.2, 'south', 'player', 'Your desk');
   props.push(...player.props);
   props.push(prop('monitor', 19.05, 2.38, PI + 0.25, 12, 'Second monitor'));
@@ -160,7 +172,8 @@ export function buildStartupLayout(): Layout {
   seats.push(player.seat);
 
   const slots: SlotDef[] = [];
-  const itDesks: [number, number][] = [[16.3, 2.2], [16.3, 5.0], [19.0, 5.0]];
+  // Front row (y 4.9) walks straight out to the corridor; the back row uses the lane at IT_LANE_X.
+  const itDesks: [number, number][] = [[17.2, 2.2], [17.2, 4.9], [19.6, 4.9]];
   itDesks.forEach(([x, y], i) => {
     const id = `it_desk_${i + 1}`;
     slots.push({ id, type: 'it_desk', x: x * M, y: (y - 0.5) * M, yaw: 0, label: `IT desk ${i + 1}` });
@@ -209,7 +222,7 @@ export function buildStartupLayout(): Layout {
     aisle_w: { x: 3.0 * M, y: 7.0 * M },
     aisle_mid: { x: 8.25 * M, y: 7.0 * M },
     aisle_e: { x: 14.2 * M, y: 7.0 * M },
-    it_corner: { x: 18.0 * M, y: 3.6 * M },
+    it_corner: { x: IT_LANE_X * M, y: 3.6 * M },
     closet: { x: 19.5 * M, y: 12.6 * M },
     entrance: { x: 10.5 * M, y: 1.0 * M },
   };

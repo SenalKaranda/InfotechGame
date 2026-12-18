@@ -16,6 +16,8 @@ export interface PuppetState {
   palRow: number;
   pickId: number;
   flags: number;
+  /** IT staff and the player wear a headset: their silhouette, not just their shirt, says IT. */
+  headset?: boolean;
 }
 
 function place(out: DrawItem[], p: PuppetState, model: string, lx: number, ly: number, z: number): void {
@@ -53,7 +55,9 @@ export function puppetParts(p: PuppetState, out: DrawItem[], shadows: ShadowItem
       place(out, p, 'arm_seated', sx, lean, 13);
       place(out, p, 'hand', sx, lean - 6.5, 13 + tap(o) * 0.9);
     }
-    place(out, p, 'head', 0, lean, 19 + (typing ? Math.sin(p.phase * 0.7) * 0.3 : 0));
+    const hz = 19 + (typing ? Math.sin(p.phase * 0.7) * 0.3 : 0);
+    place(out, p, 'head', 0, lean, hz);
+    if (p.headset) place(out, p, 'headset', 0, lean, hz);
     return;
   }
   const walking = p.pose === 'walk';
@@ -65,5 +69,6 @@ export function puppetParts(p: PuppetState, out: DrawItem[], shadows: ShadowItem
   place(out, p, 'arm', -5, swing, 12.5 + bob);
   place(out, p, 'arm', 5, -swing, 12.5 + bob);
   place(out, p, 'head', 0, 0, 22 + bob);
+  if (p.headset) place(out, p, 'headset', 0, 0, 22 + bob);
   shadows.push({ x: p.x, y: p.y, rx: 6, ry: 6, alpha: 0.35 });
 }

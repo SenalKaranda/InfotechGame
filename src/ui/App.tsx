@@ -5,7 +5,7 @@ import type { PickInfo } from '../scene/scene';
 import type { SimEvent } from '../sim/step';
 import type { WorldView } from '../world/view';
 import { CardModal, MilestoneModal, OfflineModal, QbrModal, SettingsModal, WelcomeModal } from './modals';
-import { Chat, Inspector, LeftPanel, TopBar } from './panels';
+import { Chat, Inspector, LeftPanel, RoleTag, TopBar } from './panels';
 
 export interface Ctx {
   game: Game;
@@ -213,6 +213,7 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
       {hover && !selected && (
         <div class="hover-tag" style={{ left: `${mouse.current.x + 14}px`, top: `${mouse.current.y + 12}px` }}>
           {hover.name}
+          <RoleTag role={hover.role} />
           {hover.kind === 'slot' && <span class="muted"> · click to manage</span>}
           {hover.kind === 'person' && hover.ref && view.scene.hasTicket(hover.ref) && <span class="alert-text"> · click to fix</span>}
         </div>

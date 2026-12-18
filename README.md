@@ -48,7 +48,7 @@ Settings (gear icon, top right): pixel size 1×–4×, outlines, sound volume, s
 | `npm run preview` | Serve the production build |
 | `npm test` | Unit tests: sim determinism, queue math, commands, cards, QBR, offline, saves, voxel baker |
 | `npm run balance` | Headless pacing probe: an idle policy vs an active policy over 40 game-minutes |
-| `npm run e2e` | Browser smoke test against a running server (`node e2e/smoke.mjs [url]`); needs Playwright |
+| `npm run e2e` | Browser checks against a running dev server: UI smoke test, then a routing check that nobody walks through the IT partition; needs Playwright |
 
 ## Layout
 

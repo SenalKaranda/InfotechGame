@@ -118,7 +118,10 @@ export function WelcomeModal({ ctx, onStart }: { ctx: Ctx; onStart: () => void }
           {TIER1.name}: {TIER1.tagline.charAt(0).toLowerCase() + TIER1.tagline.slice(1)}. Twelve employees, one server under your desk, and a printer that has never once worked.
         </p>
         <ul class="small">
-          <li>Keep tickets moving. Click the <b class="alert-text">!</b> bubbles to fix things yourself; hire help as you grow.</li>
+          <li>
+            <b class="it-text">Cyan polo + headset = your IT team</b> (and you), working from the teal-floored IT area. Everyone else is a user.
+          </li>
+          <li>Keep tickets moving. Click the <b class="alert-text">!</b> bubbles over users to fix things yourself; hire help as you grow.</li>
           <li>Good IT grows the company, and a growing company means more users, more tickets and a hotter server.</li>
           <li>Every quarter the board reviews your numbers. Confidence sets your budget.</li>
           <li>Goal for this slice: help {TIER1.name} reach <b>{TIER1.milestoneHeadcount} employees</b> (Series A).</li>

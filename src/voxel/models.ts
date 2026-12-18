@@ -21,6 +21,16 @@ function floorCarpet(): VoxelModel {
     .build('floor_carpet');
 }
 
+function floorIT(): VoxelModel {
+  return new VoxelBuilder(16, 16, 1)
+    .each(0, 0, 0, 16, 16, 1, (i, j) => {
+      if (i === 0 || j === 0) return P.FLOOR_IT_B;
+      const n = hash3(i, j, 11);
+      return n > 0.94 ? P.FLOOR_IT_FLECK : n < 0.1 ? P.FLOOR_IT_B : P.FLOOR_IT;
+    })
+    .build('floor_it');
+}
+
 function floorLino(): VoxelModel {
   return new VoxelBuilder(16, 16, 1)
     .each(0, 0, 0, 16, 16, 1, (i, j) => ((Math.floor(i / 8) + Math.floor(j / 8)) % 2 ? P.LINO : P.LINO_B))
@@ -344,6 +354,35 @@ function hand(): VoxelModel {
   return new VoxelBuilder(2, 2, 2).box(0, 0, 0, 2, 2, 2, P.SKIN).box(0, 1, 0, 2, 1, 1, P.SKIN_SHADE).build('hand');
 }
 
+/** Worn by IT staff and the player: band over the head, ear cups, mic boom on the left. */
+function headset(): VoxelModel {
+  const b = new VoxelBuilder(8, 6, 8);
+  b.box(0, 2, 7, 8, 2, 1, P.HEADSET); // band over the top of the head (head is 6x6x7)
+  b.box(0, 2, 4, 1, 2, 3, P.HEADSET).box(7, 2, 4, 1, 2, 3, P.HEADSET);
+  b.box(0, 2, 2, 1, 2, 2, P.IT_CYAN).box(7, 2, 2, 1, 2, 2, P.IT_CYAN); // ear cups
+  b.box(0, 0, 2, 1, 2, 1, P.HEADSET).set(1, 0, 2, P.IT_CYAN); // mic boom toward the mouth
+  return b.build('headset');
+}
+
+/** Freestanding "IT" sign, lettered on both faces (the back is mirrored so it reads right). */
+function signIT(): VoxelModel {
+  const W = 15;
+  const b = new VoxelBuilder(W, 3, 30);
+  b.box(4, 0, 0, 7, 3, 1, P.METAL_DARK); // foot
+  b.box(6, 1, 1, 3, 1, 20, P.METAL_DARK); // post
+  b.box(0, 0, 21, W, 3, 9, P.IT_CYAN); // board
+  const glyphs = ['### #####', ' #    #  ', ' #    #  ', ' #    #  ', '###   #  '];
+  glyphs.forEach((row, r) =>
+    [...row].forEach((ch, c) => {
+      if (ch !== '#') return;
+      const x = 3 + c;
+      const z = 27 - r;
+      b.set(x, 0, z, P.WHITE).set(W - 1 - x, 2, z, P.WHITE);
+    }),
+  );
+  return b.build('sign_it');
+}
+
 function leg(): VoxelModel {
   const b = new VoxelBuilder(3, 4, 12);
   b.box(0, 0, 0, 3, 4, 2, P.SHOES);
@@ -364,12 +403,12 @@ function legsSeated(): VoxelModel {
 
 export function allModels(): VoxelModel[] {
   return [
-    floorCarpet(), floorLino(), floorRaised(), wall(), wallWindow(), wallDoor(), wallPost(),
+    floorCarpet(), floorIT(), floorLino(), floorRaised(), wall(), wallWindow(), wallDoor(), wallPost(),
     desk(), chair(), monitor(), towerPC(), keyboard(), mug(), plant(), printer(), lowCabinet(),
     rack(), serverTower(), deskFan(), counter(), coffeeMachine(), fridge(), waterCooler(),
     cubicleWall(), filingCabinet(), whiteboard(), boxStack(),
     paperPile(3, 'paper_s'), paperPile(6, 'paper_m'), paperPile(11, 'paper_l'),
     trashBin(), outOfOrderSign(), ticketBubble(), slotMarker(),
-    head(), torso(), arm(), armSeated(), hand(), leg(), legsSeated(),
+    head(), headset(), torso(), arm(), armSeated(), hand(), leg(), legsSeated(), signIT(),
   ];
 }

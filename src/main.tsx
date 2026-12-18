@@ -51,6 +51,7 @@ function syncView(): void {
     bubbles: bubblesFor(s.backlog),
     filledSlots: filled,
     stress: Math.max(0, Math.min(1, (r.utilization - 0.6) / 0.6)),
+    itNames: s.techs.map((t) => t.name),
   });
   const outage = s.outage.remaining > 0;
   const v = view.scene.visual;

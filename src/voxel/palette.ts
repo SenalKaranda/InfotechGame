@@ -12,6 +12,13 @@ const entries: [name: string, hex: string][] = [
   ['CARPET_B', '#535b66'],
   ['CARPET_FLECK', '#6d7682'],
   ['SLOT_FILL', '#6a7684'],
+  // The IT department's own floor: teal-grey, so the zone reads at a glance.
+  ['FLOOR_IT', '#3f6669'],
+  ['FLOOR_IT_B', '#395d60'],
+  ['FLOOR_IT_FLECK', '#4d7a7d'],
+  // IT identity colour (shirts, headsets, sign). Nothing else in the office is this cyan.
+  ['IT_CYAN', '#27a9b8'],
+  ['HEADSET', '#2a2d33'],
   ['SLOT_HATCH', '#7b8796'],
   ['LINO', '#cdc5ae'],
   ['LINO_B', '#b9b19b'],
@@ -150,17 +157,34 @@ for (let i = 0; i < 48; i++) {
     }),
   );
 }
-// The player: IT-department polo, of course.
+// IT wears the department polo (IT cyan) and a headset; employees never wear cyan.
+const IT_SHIRT = '#27a9b8';
+const IT_SHIRT_SHADE = '#1f8996';
 ROW.PLAYER = addRow('PLAYER', {
-  SHIRT: '#2f6f73',
-  SHIRT_SHADE: '#255a5d',
+  SHIRT: IT_SHIRT,
+  SHIRT_SHADE: IT_SHIRT_SHADE,
   LANYARD: '#e2c23a',
   HAIR: '#2a1d14',
   SKIN: '#c68e63',
   SKIN_SHADE: shade('#c68e63', 0.85),
 });
-// Hired IT staff wear the same polo
-ROW.IT_STAFF = addRow('IT_STAFF', { SHIRT: '#2f6f73', SHIRT_SHADE: '#255a5d', LANYARD: '#e2c23a' });
+/** Hired IT staff: same polo, different people (not clones). */
+export const IT_ROWS: number[] = [];
+for (let i = 0; i < 6; i++) {
+  const skin = SKINS[(i * 5 + 1) % SKINS.length];
+  IT_ROWS.push(
+    addRow(`IT_${i}`, {
+      SKIN: skin,
+      SKIN_SHADE: shade(skin, 0.85),
+      HAIR: HAIRS[(i * 3 + 4) % HAIRS.length],
+      SHIRT: IT_SHIRT,
+      SHIRT_SHADE: IT_SHIRT_SHADE,
+      LANYARD: '#e2c23a',
+      PANTS: PANTS[(i * 2 + 1) % PANTS.length],
+    }),
+  );
+}
+ROW.IT_STAFF = IT_ROWS[0];
 
 /** Build the RGBA8 palette texture data: 256 × rows. */
 export function buildPaletteData(): { data: Uint8Array; width: number; height: number } {

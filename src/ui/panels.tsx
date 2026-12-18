@@ -4,9 +4,17 @@ import { SLOT_ITEMS, ITEM } from '../content/items';
 import { PROJECTS } from '../content/projects';
 import { calendar } from '../sim/state';
 import { canBuy, canHire, canStartProject } from '../sim/step';
-import type { PickInfo } from '../scene/scene';
+import type { PersonRole, PickInfo } from '../scene/scene';
 import { money, num, pct, waitText } from './format';
 import type { Ctx } from './App';
+
+const ROLE_LABEL: Record<PersonRole, string> = { employee: 'Employee', it: 'IT Support', player: 'IT Manager' };
+
+/** Who someone is to you. IT roles use the IT colour (same as their shirts in the office). */
+export function RoleTag({ role }: { role?: PersonRole }) {
+  if (!role) return null;
+  return <span class={`role ${role === 'employee' ? 'user' : 'it'}`}>{ROLE_LABEL[role]}</span>;
+}
 
 export function Tip(props: { tip: string; children: ComponentChildren; class?: string }) {
   return (
@@ -51,9 +59,11 @@ export function TopBar({ ctx, onSettings }: { ctx: Ctx; onSettings: () => void }
     <header class="topbar">
       <div class="company">
         <div class="company-name">{s.company.name}</div>
-        <div class="company-sub">
-          {Math.floor(s.company.headcount)} employees · Y{cal.year} Q{cal.quarter} · day {cal.dayOfQuarter}
-        </div>
+        <Tip tip="Employees are your users: they file the tickets. IT is you plus your techs, and isn't counted in the company headcount.">
+          <div class="company-sub">
+            {Math.floor(s.company.headcount)} employees · <span class="it-on-dark">{s.techs.length + 1} in IT</span> · Y{cal.year} Q{cal.quarter} · day {cal.dayOfQuarter}
+          </div>
+        </Tip>
       </div>
       <div class="kpis">
         {chip('SLA', pct(s.kpi.sla), tone(s.kpi.sla >= t.sla, s.kpi.sla >= t.sla - 0.15), `Share of tickets resolved within the 1-day target. Board target: ${pct(t.sla)}. Comes from queue wait time (Little's law: wait = backlog ÷ throughput).`)}
@@ -129,7 +139,7 @@ export function LeftPanel({ ctx }: { ctx: Ctx }) {
 
       <section>
         <h3>
-          Service Desk <span class="muted">· {s.techs.length} tech{s.techs.length === 1 ? '' : 's'}</span>
+          Your IT team <span class="muted">· Service Desk · {s.techs.length} tech{s.techs.length === 1 ? '' : 's'}</span>
         </h3>
         {s.techs.length === 0 && <div class="muted small">Just you. Each tech clears ~{TIER1.techTicketsPerDay}/day and needs a desk.</div>}
         <ul class="staff">
@@ -313,10 +323,10 @@ export function Inspector({ ctx, info, onClose }: { ctx: Ctx; info: PickInfo; on
       <p class="flavor">
         You. Focus {Math.floor(s.focus)}/{TIER1.focusMax}. Meetings take {pct(1 - r.meetings)} of your day, and the calendar invites keep coming.
       </p>
+    ) : info.role === 'it' ? (
+      <p class="flavor">On your Service Desk. Works the ticket queue and walks over to fix things in person.</p>
     ) : (
-      <>
-        <p class="flavor">{ticket ? 'Has an open ticket. Click them to fix it yourself (costs 1 focus).' : info.ref?.startsWith('it_') ? 'Service Desk. Currently working the queue.' : 'Working. Probably.'}</p>
-      </>
+      <p class="flavor">{ticket ? 'One of your users, with an open ticket. Click them to fix it yourself (costs 1 focus).' : 'One of your users. Working. Probably.'}</p>
     );
   } else {
     body = <p class="flavor">{FLAVOR[info.name] ?? 'Standard-issue office equipment. Beige, mostly.'}</p>;
@@ -325,7 +335,9 @@ export function Inspector({ ctx, info, onClose }: { ctx: Ctx; info: PickInfo; on
   return (
     <section class="panel inspector">
       <div class="inspector-head">
-        <h3>{spec ? spec.label : info.name}</h3>
+        <h3>
+          {spec ? spec.label : info.name} <RoleTag role={info.role} />
+        </h3>
         <button class="icon-btn" title="Close" onClick={onClose}>
           ✕
         </button>
