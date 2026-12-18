@@ -1,0 +1,86 @@
+import { render } from 'preact';
+import { Sfx } from './audio/sfx';
+import { TIER1_SLOTS } from './content/company';
+import { Game } from './game/controller';
+import { App } from './ui/App';
+import { ROW } from './voxel/palette';
+import { WorldView } from './world/view';
+import './styles.css';
+
+/**
+ * Entry point: one fixed-step sim (Game), one 3D view (WorldView), one Preact UI.
+ * The view is a *picture* of the sim (D9): every frame we derive scene targets from state.
+ */
+
+function storedNumber(key: string, fallback: number, min: number, max: number): number {
+  const v = Number(localStorage.getItem(key));
+  return Number.isFinite(v) && localStorage.getItem(key) !== null ? Math.min(max, Math.max(min, v)) : fallback;
+}
+
+const canvas = document.getElementById('world') as HTMLCanvasElement;
+let view: WorldView;
+try {
+  view = new WorldView(canvas);
+} catch (e) {
+  document.getElementById('ui')!.innerHTML =
+    '<div class="fatal"><h2>WebGL2 is not available</h2><p>Infotech renders its office with WebGL2. Try a current Chrome, Edge or Firefox with hardware acceleration on.</p></div>';
+  throw e;
+}
+view.settings.pixelScale = Math.round(storedNumber('infotech.pixelScale', 3, 1, 4));
+view.settings.reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const game = new Game();
+const sfx = new Sfx();
+sfx.volume = storedNumber('infotech.volume', 0.5, 0, 1);
+
+render(<App game={game} view={view} sfx={sfx} />, document.getElementById('ui')!);
+
+const ALL_SLOTS = TIER1_SLOTS.map((s) => s.id);
+const AMBIENT_NORMAL: [number, number, number] = [1, 1, 0.97];
+const AMBIENT_OUTAGE: [number, number, number] = [0.78, 0.74, 0.8];
+
+/** Visible bubbles: 1:1 for small queues, then sqrt so a 200-ticket backlog doesn't drown the office. */
+function bubblesFor(backlog: number): number {
+  const b = Math.max(0, backlog);
+  return b <= 6 ? Math.round(b) : Math.min(16, Math.round(6 + Math.sqrt(b - 6) * 1.5));
+}
+
+function syncView(): void {
+  const s = game.state;
+  const r = game.rates;
+  const filled = new Set(ALL_SLOTS.filter((id) => s.slots[id]));
+  view.scene.setTargets({
+    employees: Math.min(16, Math.floor(s.company.headcount)),
+    itStaff: s.techs.length,
+    bubbles: bubblesFor(s.backlog),
+    filledSlots: filled,
+    stress: Math.max(0, Math.min(1, (r.utilization - 0.6) / 0.6)),
+  });
+  const outage = s.outage.remaining > 0;
+  const v = view.scene.visual;
+  v.outage = outage;
+  v.ledRow = outage ? ROW.LED_DOWN : r.infraUtil > 0.9 ? ROW.LED_WARN : ROW.LED_OK;
+  v.plantsDead = s.kpi.csat < 45;
+  v.paperModel = s.backlog > 25 ? 'paper_l' : s.backlog > 12 ? 'paper_m' : s.backlog > 5 ? 'paper_s' : null;
+  view.ambient = outage ? AMBIENT_OUTAGE : AMBIENT_NORMAL;
+}
+
+let last = performance.now();
+function loop(now: number): void {
+  const dt = Math.min(0.25, (now - last) / 1000);
+  last = now;
+  // Hold the clock until the player has clicked "Start".
+  if (game.state.flags.welcomed) game.tick(dt);
+  syncView();
+  view.frame(Math.min(dt, 0.1));
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+window.addEventListener('beforeunload', () => game.save());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') game.save();
+});
+
+// Debug handles for the e2e scripts and for playtesters poking at the console.
+Object.assign(window as unknown as Record<string, unknown>, { __view: view, __game: game });

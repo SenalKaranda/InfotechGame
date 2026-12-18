@@ -1,5 +1,8 @@
 import { ROW } from '../voxel/palette';
 import { VOX_PER_M } from '../voxel/model';
+import type { SlotType } from '../content/items';
+
+export type { SlotType };
 
 /**
  * The tier-1 office ("Pivotly", GDD §6): a 22 × 15 m single floor.
@@ -38,7 +41,6 @@ export interface WallDef {
   normal: [number, number];
 }
 
-export type SlotType = 'it_desk' | 'rack' | 'utility';
 
 export interface SlotDef {
   id: string;

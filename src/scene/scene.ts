@@ -96,9 +96,18 @@ function route(fx: number, fy: number, to: Waypoint): Waypoint[] {
   return pts;
 }
 
+export interface SceneVisuals {
+  outage: boolean;
+  ledRow: number;
+  plantsDead: boolean;
+  /** Paper pile on your desk, sized by the backlog. */
+  paperModel: string | null;
+}
+
 export class Scene {
   hoverId = 0;
   selectedId = 0;
+  visual: SceneVisuals = { outage: false, ledRow: ROW.LED_OK, plantsDead: false, paperModel: null };
   readonly pickInfo = new Map<number, PickInfo>();
   private characters: Character[] = [];
   private wallHeights: number[];
@@ -150,8 +159,23 @@ export class Scene {
     return this.characters.filter((c) => c.present && c.ticket).length;
   }
 
-  /** The character id an IT staff member most recently fixed, consumed by the caller (for SFX). */
-  readonly fixedEvents: string[] = [];
+  /** Pop the ticket bubble over a character (personal fix by clicking). */
+  popTicket(ref: string): boolean {
+    const c = this.characters.find((x) => x.id === ref);
+    if (!c || !c.ticket) return false;
+    c.ticket = false;
+    return true;
+  }
+
+  hasTicket(ref: string): boolean {
+    return !!this.characters.find((x) => x.id === ref)?.ticket;
+  }
+
+  /** World position of a character's head, for floating text. */
+  headPosition(ref: string): [number, number, number] | null {
+    const c = this.characters.find((x) => x.id === ref);
+    return c ? [c.x, c.y, puppetHeadTop(c.pose)] : null;
+  }
 
   update(dt: number, cameraForward: [number, number]): void {
     this.syncPresence();
@@ -269,10 +293,7 @@ export class Scene {
       c.pose = 'stand';
       if (c.helping) c.yaw = faceYaw(c.helping.x - c.x, c.helping.y - c.y);
       if (c.wait <= 0) {
-        if (c.helping) {
-          c.helping.ticket = false;
-          this.fixedEvents.push(c.helping.id);
-        }
+        if (c.helping) c.helping.ticket = false;
         c.helping = null;
         this.startWalk(c, c.seat!, 'returning');
       }
@@ -318,6 +339,22 @@ export class Scene {
     }
   }
 
+  private rowFor(p: PropDef): number {
+    const v = this.visual;
+    switch (p.model) {
+      case 'monitor':
+        return v.outage ? ROW.SCREEN_BSOD : p.palRow;
+      case 'rack':
+      case 'server_tower':
+      case 'tower_pc':
+        return v.ledRow;
+      case 'plant':
+        return v.plantsDead ? ROW.PLANT_DEAD : p.palRow;
+      default:
+        return p.palRow;
+    }
+  }
+
   private updateWalls(dt: number, f: [number, number]): void {
     this.layout.walls.forEach((w, i) => {
       const facing = w.normal[0] * f[0] + w.normal[1] * f[1];
@@ -346,9 +383,10 @@ export class Scene {
     for (const p of L.props) {
       if (p.slot && !filled.has(p.slot)) continue;
       const id = this.propPick.get(p)!;
-      items.push({ model: p.model, x: p.x, y: p.y, z: p.z, yaw: p.yaw, palRow: p.palRow, pickId: id, flags: flagsFor(id) });
+      items.push({ model: p.model, x: p.x, y: p.y, z: p.z, yaw: p.yaw, palRow: this.rowFor(p), pickId: id, flags: flagsFor(id) });
       if (p.shadow) shadows.push({ x: p.x, y: p.y, rx: p.shadow[0], ry: p.shadow[1], alpha: p.shadow[2] });
     }
+    if (this.visual.paperModel) items.push({ model: this.visual.paperModel, x: 20.2 * M, y: 2.1 * M, z: 12, yaw: 0.25, palRow: ROW.BASE });
     for (const s of L.slots) {
       if (filled.has(s.id)) continue;
       const id = this.slotMarkerPick.get(s.id)!;

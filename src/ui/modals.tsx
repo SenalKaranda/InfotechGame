@@ -1,0 +1,328 @@
+import { useState } from 'preact/hooks';
+import { TIER1 } from '../content/company';
+import { CARD } from '../content/events';
+import type { OfflineReport } from '../sim/offline';
+import { exportString, importString } from '../sim/save';
+import { calendar } from '../sim/state';
+import { optionAvailable } from '../sim/step';
+import { money, pct } from './format';
+import type { Ctx } from './App';
+
+export function CardModal({ ctx }: { ctx: Ctx }) {
+  const s = ctx.game.state;
+  if (!s.card) return null;
+  const card = CARD[s.card.id];
+  const left = Math.max(0, s.card.deadline - s.day);
+  return (
+    <div class="card-modal" role="dialog" aria-label={card.title}>
+      <div class="card-from">From: {card.from}</div>
+      <h2>{card.title}</h2>
+      <p>{card.body}</p>
+      <div class="card-options">
+        {card.options.map((o) => {
+          const ok = optionAvailable(s, o);
+          return (
+            <button
+              class={`card-option ${o.isDefault ? 'default' : ''}`}
+              disabled={!ok}
+              onClick={() => {
+                ctx.sfx.click();
+                ctx.game.command({ type: 'chooseCard', option: o.id });
+                ctx.refresh();
+              }}
+            >
+              <b>{o.label}</b>
+              <span class="small">{o.hint}</span>
+              {o.isDefault && <span class="small muted">Default if you don't decide</span>}
+            </button>
+          );
+        })}
+      </div>
+      <div class="timer">
+        <div class="fill" style={{ width: `${(left / 7.5) * 100}%` }} />
+      </div>
+      <div class="why small muted">Why it matters: {card.teaches}</div>
+    </div>
+  );
+}
+
+export function QbrModal({ ctx }: { ctx: Ctx }) {
+  const q = ctx.game.state.qbr.pending;
+  if (!q) return null;
+  // The review covers the quarter that just ended.
+  const cal = calendar(Math.max(0, q.day - 1));
+  const rows: [string, string, string, boolean][] = [
+    ['SLA', pct(q.sla), `≥ ${pct(q.targets.sla)}`, q.met.sla],
+    ['Uptime', pct(q.uptime, 1), `≥ ${pct(q.targets.uptime, 1)}`, q.met.uptime],
+    ['User satisfaction', q.csat.toFixed(0), `≥ ${q.targets.csat}`, q.met.csat],
+    ['IT budget', money(q.budget), '≥ $0', q.met.budget],
+  ];
+  const choose = (choice: 'honest' | 'spin') => {
+    ctx.sfx.cash();
+    ctx.game.command({ type: 'chooseQbr', choice });
+    ctx.refresh();
+  };
+  return (
+    <div class="modal-backdrop">
+      <div class="modal qbr" role="dialog" aria-label="Quarterly business review">
+        <div class="card-from">
+          Quarterly Business Review · Y{cal.year} Q{cal.quarter}
+        </div>
+        <h2>The board will see you now</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>KPI</th>
+              <th>Actual</th>
+              <th>Target</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([k, a, t, m]) => (
+              <tr class={m ? 'ok' : 'bad'}>
+                <td>{k}</td>
+                <td>{a}</td>
+                <td>{t}</td>
+                <td>{m ? '✓ met' : '✗ missed'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p class="small muted">
+          Targets you hit go up next quarter. Board confidence sets next quarter's budget multiplier (now ×{ctx.game.state.confidenceMult.toFixed(2)}).
+        </p>
+        <div class="card-options">
+          <button class="card-option default" onClick={() => choose('honest')}>
+            <b>Present the numbers honestly</b>
+            <span class="small">Met: +6 confidence each · Missed: −7 each · owning misses: integrity +1</span>
+          </button>
+          <button class="card-option" onClick={() => choose('spin')}>
+            <b>Spin the numbers ("Momentum")</b>
+            <span class="small">Misses only cost −2 each, +3 bonus · integrity −4 · SLA target +3 pts</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function WelcomeModal({ ctx, onStart }: { ctx: Ctx; onStart: () => void }) {
+  return (
+    <div class="modal-backdrop">
+      <div class="modal welcome" role="dialog" aria-label="Welcome">
+        <div class="card-from">Codename: Infotech · core slice (M2)</div>
+        <h2>Congratulations, you're IT now.</h2>
+        <p>
+          {TIER1.name}: {TIER1.tagline.charAt(0).toLowerCase() + TIER1.tagline.slice(1)}. Twelve employees, one server under your desk, and a printer that has never once worked.
+        </p>
+        <ul class="small">
+          <li>Keep tickets moving. Click the <b class="alert-text">!</b> bubbles to fix things yourself; hire help as you grow.</li>
+          <li>Good IT grows the company, and a growing company means more users, more tickets and a hotter server.</li>
+          <li>Every quarter the board reviews your numbers. Confidence sets your budget.</li>
+          <li>Goal for this slice: help {TIER1.name} reach <b>{TIER1.milestoneHeadcount} employees</b> (Series A).</li>
+        </ul>
+        <div class="modes">
+          <button class="mode on">
+            <b>Standard</b>
+            <span class="small">Soft pressure. You can't lose, only struggle.</span>
+          </button>
+          <button class="mode" disabled title="Arrives after v1 (ROADMAP M9)">
+            <b>Challenge</b>
+            <span class="small">Get fired, change jobs. Coming later.</span>
+          </button>
+          <button class="mode" disabled title="Arrives after v1 (ROADMAP M9)">
+            <b>Hardcore</b>
+            <span class="small">Fired = game over. Coming later.</span>
+          </button>
+        </div>
+        <p class="small muted">Drag to rotate · right-drag or WASD to pan · scroll to zoom · Space pauses · F3 shows performance</p>
+        <button
+          class="btn primary"
+          onClick={() => {
+            ctx.sfx.unlock();
+            ctx.sfx.hire();
+            onStart();
+          }}
+        >
+          Start your first day
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function OfflineModal({ report, onClose }: { report: OfflineReport; onClose: () => void }) {
+  const hours = report.awaySeconds / 3600;
+  return (
+    <div class="modal-backdrop">
+      <div class="modal email" role="dialog" aria-label="While you were out">
+        <div class="card-from">Inbox · 1 unread · RE: RE: RE: While you were out</div>
+        <h2>While you were out</h2>
+        <p class="small muted">
+          You were away {hours < 1 ? `${Math.round(hours * 60)} minutes` : `${hours.toFixed(1)} hours`}. Things kept going without you, at about a fifth of the pace (offline progress is deliberately weak).
+        </p>
+        <ul>
+          <li>
+            Headcount {Math.floor(report.headcountBefore)} → <b>{Math.floor(report.headcountAfter)}</b>
+          </li>
+          <li>
+            Tickets: {Math.round(report.ticketsCreated)} came in, {Math.round(report.ticketsResolved)} got resolved
+          </li>
+          <li>
+            Budget {money(report.budgetBefore)} → <b>{money(report.budgetAfter)}</b>
+          </li>
+          {report.outages > 0 && <li class="bad">{report.outages} outage(s). Users have Opinions.</li>}
+          {report.qbrs > 0 && <li>{report.qbrs} QBR(s) presented on your behalf (honestly, by default).</li>}
+          {report.quits.map((q) => (
+            <li class="bad">{q} quit.</li>
+          ))}
+        </ul>
+        {report.cards.length > 0 && (
+          <>
+            <h3>Decided for you, by the default option</h3>
+            <ul class="small">
+              {report.cards.map((c) => (
+                <li>
+                  <b>{c.title}:</b> {c.result}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <button class="btn primary" onClick={onClose}>
+          Back to work
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function MilestoneModal({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
+  const s = ctx.game.state;
+  const minutes = (s.day * 6) / 60;
+  return (
+    <div class="modal-backdrop">
+      <div class="modal" role="dialog" aria-label="Series A">
+        <div class="card-from">#general · CEO</div>
+        <h2>Series A closed!</h2>
+        <p>
+          {s.company.name} hit {TIER1.milestoneHeadcount} employees in {minutes.toFixed(0)} minutes of game time. The board says IT "wasn't the reason we failed", which they meant as a compliment.
+        </p>
+        <ul class="small">
+          <li>Tickets resolved: {Math.round(s.resolvedTotal)}</li>
+          <li>Automation: {s.automation}% · Outages: {s.outage.count} · QBRs: {s.qbr.history.length}</li>
+          <li>Integrity: {s.integrity >= 0 ? '+' : ''}{s.integrity} (it will matter later)</li>
+        </ul>
+        <p class="small muted">
+          This is the end of the core slice. The rest of tier 1 (to 150 employees), offline tuning, named leads and the job-change prestige arrive in M3. You can keep playing as a sandbox.
+        </p>
+        <button class="btn primary" onClick={onClose}>
+          Keep going
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function SettingsModal({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
+  const v = ctx.view.settings;
+  const [, force] = useState(0);
+  const [io, setIo] = useState('');
+  const [msg, setMsg] = useState('');
+  const upd = () => force((x) => x + 1);
+  return (
+    <div class="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div class="modal settings" role="dialog" aria-label="Settings">
+        <h2>Settings</h2>
+        <label class="field">
+          <span>
+            Pixel size: <b>{v.pixelScale}×</b> {v.pixelScale >= 3 ? '(chunky, the intended look)' : v.pixelScale === 1 ? '(crisp, smoothest rotation)' : ''}
+          </span>
+          <input
+            type="range"
+            min={1}
+            max={4}
+            step={1}
+            value={v.pixelScale}
+            onInput={(e) => {
+              v.pixelScale = +(e.target as HTMLInputElement).value;
+              localStorage.setItem('infotech.pixelScale', String(v.pixelScale));
+              upd();
+            }}
+          />
+        </label>
+        <label class="field check">
+          <input
+            type="checkbox"
+            checked={v.outline}
+            onChange={(e) => {
+              v.outline = (e.target as HTMLInputElement).checked;
+              upd();
+            }}
+          />
+          <span>Pixel outlines</span>
+        </label>
+        <label class="field">
+          <span>Sound effects: {Math.round(ctx.sfx.volume * 100)}%</span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={ctx.sfx.volume}
+            onInput={(e) => {
+              ctx.sfx.volume = +(e.target as HTMLInputElement).value;
+              localStorage.setItem('infotech.volume', String(ctx.sfx.volume));
+              ctx.sfx.click();
+              upd();
+            }}
+          />
+        </label>
+        <h3>Save</h3>
+        <textarea placeholder="Exported save appears here; paste one to import." value={io} onInput={(e) => setIo((e.target as HTMLTextAreaElement).value)} />
+        <div class="row">
+          <button
+            class="btn small"
+            onClick={() => {
+              setIo(exportString(ctx.game.state));
+              setMsg('Exported. Copy the text somewhere safe.');
+            }}
+          >
+            Export
+          </button>
+          <button
+            class="btn small"
+            onClick={() => {
+              try {
+                ctx.game.replaceState(importString(io));
+                setMsg('Imported.');
+                ctx.refresh();
+              } catch (e) {
+                setMsg(`Import failed: ${(e as Error).message}`);
+              }
+            }}
+          >
+            Import
+          </button>
+          <button
+            class="btn small danger"
+            onClick={() => {
+              if (confirm('Start over? Your current save will be overwritten.')) {
+                ctx.game.reset();
+                ctx.refresh();
+                onClose();
+              }
+            }}
+          >
+            New game
+          </button>
+        </div>
+        {msg && <div class="hint">{msg}</div>}
+        <button class="btn primary" onClick={onClose}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}

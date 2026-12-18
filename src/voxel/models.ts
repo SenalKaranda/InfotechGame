@@ -292,9 +292,12 @@ function ticketBubble(): VoxelModel {
 function slotMarker(): VoxelModel {
   return new VoxelBuilder(16, 16, 1)
     .each(0, 0, 0, 16, 16, 1, (i, j) => {
+      // Solid footprint (so the whole slot is clickable in the pick pass) with a faint
+      // diagonal hatch and a dashed white edge: "something goes here".
       const edge = i === 0 || j === 0 || i === 15 || j === 15;
       const dash = (i + j) % 4 < 2;
-      return edge && dash ? P.WHITE : 0;
+      if (edge) return dash ? P.WHITE : P.SLOT_FILL;
+      return (i - j + 32) % 5 === 0 ? P.SLOT_HATCH : P.SLOT_FILL;
     })
     .build('slot_marker');
 }

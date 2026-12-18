@@ -11,6 +11,8 @@ const entries: [name: string, hex: string][] = [
   ['CARPET', '#5b6470'],
   ['CARPET_B', '#535b66'],
   ['CARPET_FLECK', '#6d7682'],
+  ['SLOT_FILL', '#6a7684'],
+  ['SLOT_HATCH', '#7b8796'],
   ['LINO', '#cdc5ae'],
   ['LINO_B', '#b9b19b'],
   ['RAISED', '#9aa0a6'],

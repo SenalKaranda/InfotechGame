@@ -1,0 +1,274 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Sfx } from '../audio/sfx';
+import type { Game } from '../game/controller';
+import type { PickInfo } from '../scene/scene';
+import type { SimEvent } from '../sim/step';
+import type { WorldView } from '../world/view';
+import { CardModal, MilestoneModal, OfflineModal, QbrModal, SettingsModal, WelcomeModal } from './modals';
+import { Chat, Inspector, LeftPanel, TopBar } from './panels';
+
+export interface Ctx {
+  game: Game;
+  view: WorldView;
+  sfx: Sfx;
+  refresh: () => void;
+  /** Pan the camera to a slot and open it in the inspector. */
+  showSlot: (slotId: string) => void;
+}
+
+interface Toast {
+  id: number;
+  text: string;
+  kind: 'info' | 'bad' | 'good';
+}
+
+interface Floater {
+  id: number;
+  text: string;
+  x: number;
+  y: number;
+}
+
+let nextId = 1;
+
+export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx }) {
+  const [, setTick] = useState(0);
+  const refresh = () => setTick((t) => t + 1);
+  const [selected, setSelected] = useState<PickInfo | null>(null);
+  const showSlot = (slotId: string) => {
+    const slot = view.scene.layout.slots.find((x) => x.id === slotId);
+    if (!slot) return;
+    sfx.click();
+    view.focusOn(slot.x / 16, slot.y / 16);
+    setSelected({ kind: 'slot', name: slot.label, ref: slot.id });
+  };
+  const ctx: Ctx = { game, view, sfx, refresh, showSlot };
+  const [hover, setHover] = useState<PickInfo | null>(null);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [floaters, setFloaters] = useState<Floater[]>([]);
+  const [settings, setSettings] = useState(false);
+  const [perf, setPerf] = useState(false);
+  const [offline, setOffline] = useState(game.offlineReport);
+  const mouse = useRef({ x: 0, y: 0 });
+  const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
+  const lastSpeed = useRef(1);
+
+  const toast = (text: string, kind: Toast['kind'] = 'info') => {
+    const id = nextId++;
+    setToasts((t) => [...t.slice(-3), { id, text, kind }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3800);
+  };
+  const floater = (text: string) => {
+    const id = nextId++;
+    setFloaters((f) => [...f, { id, text, x: mouse.current.x, y: mouse.current.y }]);
+    setTimeout(() => setFloaters((f) => f.filter((x) => x.id !== id)), 1100);
+  };
+
+  useEffect(() => {
+    const iv = setInterval(refresh, 200);
+    // One global tooltip for every [data-tip] element: CSS ::after tips get clipped by scrolling panels.
+    let tipEl: Element | null = null;
+    const onMove = (e: PointerEvent) => {
+      mouse.current = { x: e.clientX, y: e.clientY };
+      const el = (e.target as Element | null)?.closest?.('[data-tip]') ?? null;
+      if (el !== tipEl) {
+        tipEl = el;
+        if (!el) setTip(null);
+        else {
+          const b = el.getBoundingClientRect();
+          setTip({ text: el.getAttribute('data-tip') ?? '', x: b.left, y: b.bottom + 6 });
+        }
+      }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerdown', () => sfx.unlock(), { once: true });
+
+    view.onHover = (info) => setHover(info ?? null);
+    view.onPick = (_id, info) => {
+      sfx.unlock();
+      if (!info) {
+        setSelected(null);
+        return;
+      }
+      // Clicking someone with a ticket bubble = personal fix (GDD §5.2).
+      if (info.kind === 'person' && info.ref && view.scene.hasTicket(info.ref)) {
+        const before = game.state.backlog;
+        game.command({ type: 'personalFix' });
+        if (game.state.backlog < before) {
+          view.scene.popTicket(info.ref);
+          floater('+1 fixed');
+        }
+        refresh();
+        return;
+      }
+      sfx.click();
+      setSelected(info);
+    };
+
+    game.onEvents((events: SimEvent[]) => {
+      for (const e of events) {
+        switch (e.type) {
+          case 'ticket':
+            sfx.ticket();
+            if (e.category === 'printer') sfx.printer();
+            break;
+          case 'resolved':
+            sfx.resolved();
+            break;
+          case 'personalFix':
+            sfx.personalFix();
+            break;
+          case 'outageStart':
+            sfx.outage();
+            toast('Outage! Everything is down. Users are… noticing.', 'bad');
+            break;
+          case 'outageEnd':
+            toast('Service restored.', 'good');
+            break;
+          case 'card':
+            sfx.card();
+            break;
+          case 'qbr':
+            sfx.card();
+            break;
+          case 'qbrResolved': {
+            const h = game.state.qbr.history.at(-1);
+            if (h) toast(`QBR done. Board confidence now ${Math.round(h.confidenceAfter ?? 0)}.`, 'info');
+            break;
+          }
+          case 'hire':
+            sfx.hire();
+            toast(`${e.name} joined the Service Desk.`, 'good');
+            break;
+          case 'quit':
+            sfx.error();
+            toast(`${e.name} quit. Burnout is real.`, 'bad');
+            break;
+          case 'project':
+            sfx.milestone();
+            toast('Project complete!', 'good');
+            break;
+          case 'buy':
+            sfx.cash();
+            break;
+          case 'milestone':
+            sfx.milestone();
+            break;
+          case 'cardResolved':
+            if (e.auto) toast('A decision was made for you (default option).', 'info');
+            break;
+          case 'error':
+            sfx.error();
+            toast(e.message, 'bad');
+            break;
+        }
+      }
+    });
+
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA') return;
+      const s = game.state;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        // Defensive: drop focus so no browser turns this Space into a click on the last-clicked button
+        // (Chromium already suppresses it because keydown is cancelled; verified in e2e/smoke.mjs).
+        (document.activeElement as HTMLElement | null)?.blur?.();
+        if (s.speed > 0) {
+          lastSpeed.current = s.speed;
+          game.command({ type: 'setSpeed', speed: 0 });
+        } else game.command({ type: 'setSpeed', speed: lastSpeed.current });
+        refresh();
+      } else if (['1', '2', '3'].includes(e.key)) {
+        game.command({ type: 'setSpeed', speed: +e.key });
+        refresh();
+      } else if (e.key === 'F3') {
+        e.preventDefault();
+        setPerf((p) => !p);
+      } else if (e.key === 'Escape') {
+        setSelected(null);
+        setSettings(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      clearInterval(iv);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  const s = game.state;
+  const welcomed = !!s.flags.welcomed;
+  const showMilestone = s.flags.seriesA && !s.flags.milestoneSeen;
+  const p = view.perf;
+
+  return (
+    <>
+      <TopBar ctx={ctx} onSettings={() => setSettings(true)} />
+      <LeftPanel ctx={ctx} />
+      <div class="right-col">
+        {selected && <Inspector ctx={ctx} info={selected} onClose={() => setSelected(null)} />}
+        <Chat ctx={ctx} />
+      </div>
+      {hover && !selected && (
+        <div class="hover-tag" style={{ left: `${mouse.current.x + 14}px`, top: `${mouse.current.y + 12}px` }}>
+          {hover.name}
+          {hover.kind === 'slot' && <span class="muted"> · click to manage</span>}
+          {hover.kind === 'person' && hover.ref && view.scene.hasTicket(hover.ref) && <span class="alert-text"> · click to fix</span>}
+        </div>
+      )}
+      {tip && (
+        <div class="tooltip" style={{ left: `${Math.min(tip.x, window.innerWidth - 300)}px`, top: `${Math.min(tip.y, window.innerHeight - 140)}px` }}>
+          {tip.text}
+        </div>
+      )}
+      {s.speed === 0 && <div class="paused">PAUSED · Space to resume</div>}
+      <div class="toasts">
+        {toasts.map((t) => (
+          <div class={`toast ${t.kind}`} key={t.id}>
+            {t.text}
+          </div>
+        ))}
+      </div>
+      {floaters.map((f) => (
+        <div class="floater" key={f.id} style={{ left: `${f.x}px`, top: `${f.y - 20}px` }}>
+          {f.text}
+        </div>
+      ))}
+      {welcomed && !s.qbr.pending && <CardModal ctx={ctx} />}
+      {welcomed && <QbrModal ctx={ctx} />}
+      {!welcomed && (
+        <WelcomeModal
+          ctx={ctx}
+          onStart={() => {
+            s.flags.welcomed = true;
+            game.save();
+            refresh();
+          }}
+        />
+      )}
+      {welcomed && offline && <OfflineModal report={offline} onClose={() => setOffline(null)} />}
+      {welcomed && !offline && showMilestone && (
+        <MilestoneModal
+          ctx={ctx}
+          onClose={() => {
+            s.flags.milestoneSeen = true;
+            refresh();
+          }}
+        />
+      )}
+      {settings && <SettingsModal ctx={ctx} onClose={() => setSettings(false)} />}
+      {perf && (
+        <div class="perf">
+          {`${p.fps.toFixed(0)} fps · ${p.frameMs.toFixed(1)} ms cpu\n${p.instances} objects · ${p.slices} slices · sub ${p.sub} · ${p.drawCalls} calls\ntarget ${p.target} · bake ${p.bakeMs.toFixed(0)} ms`}
+        </div>
+      )}
+      <div class="desktop-only">
+        <div>
+          <h2>Infotech needs a bigger screen</h2>
+          <p>This build targets desktop browsers (1280 px wide or more). Phones and tablets get a proper layout later, maybe.</p>
+        </div>
+      </div>
+    </>
+  );
+}

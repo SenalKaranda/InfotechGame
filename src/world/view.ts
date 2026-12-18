@@ -42,7 +42,9 @@ export class WorldView {
   private mouse = { x: 0, y: 0, moved: false, inside: false };
   private drag: { button: number; x: number; y: number; startX: number; startY: number; dragging: boolean } | null = null;
   private yawVel = 0;
-  private zoomGoal = 1.15;
+  private zoomGoal = 1;
+  /** Smooth camera move toward a world point (voxels), cancelled by any manual pan. */
+  private focus: { x: number; y: number } | null = null;
   private fpsAcc = { frames: 0, time: 0 };
 
   constructor(readonly canvas: HTMLCanvasElement) {
@@ -52,10 +54,12 @@ export class WorldView {
     this.renderer = new StackRenderer(canvas, atlas, buildPaletteData());
     this.scene = new Scene(buildStartupLayout());
     const cam = this.renderer.camera;
-    cam.targetX = 11 * 16;
-    cam.targetY = 8.2 * 16;
-    cam.zoom = 1.15;
-    cam.yaw = 0.55;
+    // Frame the IT corner (your desk + the IT desk slots) at zoom 1 = one voxel per game pixel.
+    // The whole office can't fit between the side panels at chunky 3x on a 1280-1440 px screen.
+    cam.targetX = 14 * 16;
+    cam.targetY = 6 * 16;
+    cam.zoom = 1;
+    cam.yaw = -0.4;
     this.bindInput();
   }
 
@@ -82,6 +86,7 @@ export class WorldView {
       } else {
         const [tx, ty] = this.renderer.cssToTarget(dx, dy);
         cam.pan(tx, ty);
+        this.focus = null;
       }
       d.x = e.clientX;
       d.y = e.clientY;
@@ -110,7 +115,8 @@ export class WorldView {
       { passive: false },
     );
     window.addEventListener('keydown', (e) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       this.keys.add(e.key.toLowerCase());
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
@@ -124,6 +130,11 @@ export class WorldView {
   /** Rotate the camera by an angle (radians), e.g. from UI buttons. */
   nudgeYaw(rad: number): void {
     this.yawVel += rad * 6;
+  }
+
+  /** Glide the camera to a world point (in metres). */
+  focusOn(xm: number, ym: number): void {
+    this.focus = { x: xm * 16, y: ym * 16 };
   }
 
   zoomBy(f: number): void {
@@ -143,7 +154,16 @@ export class WorldView {
     }
     const px = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
     const py = (k.has('s') || k.has('arrowdown') ? 1 : 0) - (k.has('w') || k.has('arrowup') ? 1 : 0);
-    if (px || py) cam.pan(-px * 220 * dt * cam.zoom, -py * 220 * dt * cam.zoom);
+    if (px || py) {
+      cam.pan(-px * 220 * dt * cam.zoom, -py * 220 * dt * cam.zoom);
+      this.focus = null;
+    }
+    if (this.focus) {
+      const f = Math.min(1, dt * 6);
+      cam.targetX += (this.focus.x - cam.targetX) * f;
+      cam.targetY += (this.focus.y - cam.targetY) * f;
+      if (Math.hypot(this.focus.x - cam.targetX, this.focus.y - cam.targetY) < 0.5) this.focus = null;
+    }
     if (k.has('=') || k.has('+')) this.zoomBy(1 + dt * 1.5);
     if (k.has('-')) this.zoomBy(1 - dt * 1.5);
     cam.zoom += (this.zoomGoal - cam.zoom) * Math.min(1, dt * 12);
