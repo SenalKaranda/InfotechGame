@@ -1,0 +1,375 @@
+import type { DrawItem, ShadowItem } from '../render/stackRenderer';
+import { CHARACTER_ROWS, ROW } from '../voxel/palette';
+import { VOX_PER_M } from '../voxel/model';
+import { WALL_H } from '../voxel/models';
+import type { Layout, PropDef, SeatDef, Waypoint } from './layout';
+import { puppetHeadTop, puppetParts, type Pose } from './puppet';
+
+/**
+ * Turns the layout plus a few visual targets (headcount, IT staff, open-ticket sample,
+ * filled slots) into draw items. The sim never sees any of this (TECH §2): the scene is
+ * a *sampled* picture of the aggregate state (D9).
+ */
+const M = VOX_PER_M;
+const WALK_SPEED = 1.35 * M; // voxels per second
+const AISLES_X = [2.8 * M, 8.25 * M, 14.2 * M];
+const CORRIDOR_Y = 7.0 * M;
+const CUT_HEIGHT = 4;
+
+export type PickKind = 'prop' | 'person' | 'slot';
+
+export interface PickInfo {
+  kind: PickKind;
+  name: string;
+  /** Slot id for slot props / markers; character id for people. */
+  ref?: string;
+}
+
+type Role = 'employee' | 'it' | 'player';
+
+interface Character {
+  id: string;
+  name: string;
+  role: Role;
+  palRow: number;
+  seat: SeatDef | null;
+  x: number;
+  y: number;
+  yaw: number;
+  phase: number;
+  pose: Pose;
+  path: Waypoint[];
+  /** Seconds left in the current pause / task. */
+  wait: number;
+  mode: 'seated' | 'walking' | 'errand' | 'fixing' | 'returning';
+  ticket: boolean;
+  /** For IT staff: the employee they're helping. */
+  helping: Character | null;
+  pickId: number;
+  present: boolean;
+}
+
+export interface SceneTargets {
+  employees: number;
+  itStaff: number;
+  bubbles: number;
+  filledSlots: Set<string>;
+  /** 0..1 how frantic things are; makes people move faster. */
+  stress: number;
+}
+
+const FIRST = ['Alex', 'Sam', 'Priya', 'Jordan', 'Mei', 'Tom', 'Ade', 'Lena', 'Raj', 'Chris', 'Noor', 'Dev', 'Ola', 'Kim', 'Luis', 'Hana', 'Ben', 'Zoe', 'Omar', 'Ines', 'Kai', 'Ruth', 'Theo', 'Yuki'];
+const LAST = 'ABCDEFGHJKLMNOPRSTVWZ';
+
+function rand(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Yaw that turns a model's front (local −y) toward direction (dx, dy). */
+export function faceYaw(dx: number, dy: number): number {
+  return Math.atan2(dx, -dy);
+}
+
+function nearestAisle(x: number): number {
+  let best = AISLES_X[0];
+  for (const a of AISLES_X) if (Math.abs(a - x) < Math.abs(best - x)) best = a;
+  return best;
+}
+
+/** Manhattan route via the vertical aisles and the central corridor. */
+function route(fx: number, fy: number, to: Waypoint): Waypoint[] {
+  const a1 = nearestAisle(fx);
+  const a2 = nearestAisle(to.x);
+  const pts: Waypoint[] = [{ x: a1, y: fy }];
+  if (a1 !== a2) pts.push({ x: a1, y: CORRIDOR_Y }, { x: a2, y: CORRIDOR_Y });
+  pts.push({ x: a2, y: to.y });
+  // Closet is reached through its door on the y = 11 m wall.
+  if (to.x > 18 * M && to.y > 11 * M) pts.push({ x: 19.5 * M, y: 10.3 * M }, { x: 19.5 * M, y: 11.8 * M });
+  pts.push({ x: to.x, y: to.y });
+  return pts;
+}
+
+export class Scene {
+  hoverId = 0;
+  selectedId = 0;
+  readonly pickInfo = new Map<number, PickInfo>();
+  private characters: Character[] = [];
+  private wallHeights: number[];
+  private rng = rand(1234);
+  private nextPick = 1;
+  private propPick = new Map<PropDef, number>();
+  private slotMarkerPick = new Map<string, number>();
+  private targets: SceneTargets = { employees: 12, itStaff: 0, bubbles: 0, filledSlots: new Set(), stress: 0 };
+
+  constructor(readonly layout: Layout) {
+    this.wallHeights = layout.walls.map(() => WALL_H);
+    for (const p of layout.props) {
+      const id = this.nextPick++;
+      this.propPick.set(p, id);
+      this.pickInfo.set(id, { kind: p.slot ? 'slot' : 'prop', name: p.name, ref: p.slot });
+    }
+    for (const s of layout.slots) {
+      const id = this.nextPick++;
+      this.slotMarkerPick.set(s.id, id);
+      this.pickInfo.set(id, { kind: 'slot', name: `${s.label} (empty)`, ref: s.id });
+    }
+    const empSeats = layout.seats.filter((s) => s.kind === 'employee');
+    empSeats.forEach((seat, i) => this.addCharacter('employee', seat, CHARACTER_ROWS[i % CHARACTER_ROWS.length], i));
+    const playerSeat = layout.seats.find((s) => s.kind === 'player')!;
+    this.addCharacter('player', playerSeat, ROW.PLAYER, 99, 'You (IT Manager)');
+    layout.seats.filter((s) => s.kind === 'it').forEach((seat, i) => this.addCharacter('it', seat, ROW.IT_STAFF, 200 + i));
+  }
+
+  private addCharacter(role: Role, seat: SeatDef, palRow: number, n: number, name?: string): void {
+    const id = `${role}_${n}`;
+    const pickId = this.nextPick++;
+    const nm = name ?? `${FIRST[(n * 7 + 3) % FIRST.length]} ${LAST[(n * 5 + 1) % LAST.length]}.`;
+    const roleName = role === 'it' ? 'IT Support' : role === 'employee' ? 'Employee' : '';
+    this.pickInfo.set(pickId, { kind: 'person', name: roleName ? `${nm} (${roleName})` : nm, ref: id });
+    this.characters.push({
+      id, name: nm, role, palRow, seat,
+      x: seat.x, y: seat.y, yaw: seat.yaw, phase: this.rng() * 10,
+      pose: 'type', path: [], wait: 2 + this.rng() * 20, mode: 'seated',
+      ticket: false, helping: null, pickId, present: role === 'player',
+    });
+  }
+
+  setTargets(t: SceneTargets): void {
+    this.targets = t;
+  }
+
+  /** Number of visible ticket bubbles right now. */
+  bubbleCount(): number {
+    return this.characters.filter((c) => c.present && c.ticket).length;
+  }
+
+  /** The character id an IT staff member most recently fixed, consumed by the caller (for SFX). */
+  readonly fixedEvents: string[] = [];
+
+  update(dt: number, cameraForward: [number, number]): void {
+    this.syncPresence();
+    this.syncBubbles();
+    const speedMul = 1 + this.targets.stress * 0.6;
+    for (const c of this.characters) {
+      if (!c.present) continue;
+      c.phase += dt * (c.mode === 'seated' || c.mode === 'fixing' ? 3 : 9 * speedMul);
+      this.think(c, dt, speedMul);
+    }
+    this.updateWalls(dt, cameraForward);
+  }
+
+  private syncPresence(): void {
+    const emps = this.characters.filter((c) => c.role === 'employee');
+    emps.forEach((c, i) => {
+      const want = i < this.targets.employees;
+      if (want && !c.present) {
+        c.present = true;
+        c.mode = 'seated';
+        c.x = c.seat!.x;
+        c.y = c.seat!.y;
+      } else if (!want && c.present) {
+        c.present = false;
+        c.ticket = false;
+      }
+    });
+    const its = this.characters.filter((c) => c.role === 'it');
+    const filled = this.targets.filledSlots;
+    const eligible = its.filter((c) => c.seat?.slot && filled.has(c.seat.slot));
+    const wanted = new Set(eligible.slice(0, this.targets.itStaff));
+    for (const c of its) {
+      const want = wanted.has(c);
+      if (want && !c.present) {
+        c.present = true;
+        c.mode = 'seated';
+        c.x = c.seat!.x;
+        c.y = c.seat!.y;
+        c.yaw = c.seat!.yaw;
+        c.path = [];
+      } else if (!want && c.present) {
+        c.present = false;
+        c.helping = null;
+      }
+    }
+  }
+
+  private syncBubbles(): void {
+    const seated = this.characters.filter((c) => c.role === 'employee' && c.present);
+    let have = seated.filter((c) => c.ticket).length;
+    const want = Math.min(this.targets.bubbles, seated.length);
+    let guard = 0;
+    while (have < want && guard++ < 50) {
+      const pick = seated[Math.floor(this.rng() * seated.length)];
+      if (!pick.ticket) {
+        pick.ticket = true;
+        have++;
+      }
+    }
+    guard = 0;
+    while (have > want && guard++ < 50) {
+      const withT = seated.filter((c) => c.ticket && !this.characters.some((h) => h.helping === c));
+      if (!withT.length) break;
+      withT[Math.floor(this.rng() * withT.length)].ticket = false;
+      have--;
+    }
+  }
+
+  private startWalk(c: Character, to: Waypoint, mode: Character['mode']): void {
+    c.path = route(c.x, c.y, to);
+    c.mode = mode;
+    c.pose = 'walk';
+  }
+
+  private think(c: Character, dt: number, speedMul: number): void {
+    if (c.mode === 'walking' || c.mode === 'returning' || (c.mode === 'errand' && c.path.length)) {
+      this.walk(c, dt, speedMul);
+      return;
+    }
+    c.wait -= dt;
+    if (c.role === 'player') {
+      c.pose = 'type';
+      return;
+    }
+    if (c.mode === 'seated') {
+      c.pose = 'type';
+      if (c.wait > 0) return;
+      if (c.role === 'employee') {
+        if (!c.ticket && this.rng() < 0.35) {
+          const dests = ['coffee', 'water', 'fridge', 'printer'];
+          const wp = this.layout.waypoints[dests[Math.floor(this.rng() * dests.length)]];
+          c.wait = 2 + this.rng() * 4;
+          this.startWalk(c, wp, 'errand');
+        } else c.wait = 6 + this.rng() * 18;
+      } else if (c.role === 'it') {
+        const claimed = new Set(this.characters.map((h) => h.helping));
+        const open = this.characters.filter((e) => e.present && e.ticket && e.mode === 'seated' && !claimed.has(e));
+        if (open.length) {
+          const target = open[Math.floor(this.rng() * open.length)];
+          c.helping = target;
+          const side = target.seat!.yaw === 0 ? 1 : -1;
+          this.startWalk(c, { x: target.seat!.x + side * 11, y: target.seat!.y }, 'walking');
+        }
+        c.wait = 0.5 + this.rng();
+      }
+      return;
+    }
+    if (c.mode === 'errand') {
+      // Arrived at the errand spot: loiter, then go back.
+      c.pose = 'stand';
+      if (c.wait <= 0) this.startWalk(c, c.seat!, 'returning');
+      return;
+    }
+    if (c.mode === 'fixing') {
+      c.pose = 'stand';
+      if (c.helping) c.yaw = faceYaw(c.helping.x - c.x, c.helping.y - c.y);
+      if (c.wait <= 0) {
+        if (c.helping) {
+          c.helping.ticket = false;
+          this.fixedEvents.push(c.helping.id);
+        }
+        c.helping = null;
+        this.startWalk(c, c.seat!, 'returning');
+      }
+    }
+  }
+
+  private walk(c: Character, dt: number, speedMul: number): void {
+    let step = WALK_SPEED * speedMul * dt;
+    while (step > 0 && c.path.length) {
+      const wp = c.path[0];
+      const dx = wp.x - c.x;
+      const dy = wp.y - c.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 0.01) c.yaw = faceYaw(dx, dy);
+      if (dist <= step) {
+        c.x = wp.x;
+        c.y = wp.y;
+        step -= dist;
+        c.path.shift();
+      } else {
+        c.x += (dx / dist) * step;
+        c.y += (dy / dist) * step;
+        step = 0;
+      }
+    }
+    if (c.path.length) return;
+    // Arrived.
+    if (c.mode === 'returning') {
+      c.mode = 'seated';
+      c.yaw = c.seat!.yaw;
+      c.pose = 'type';
+      c.wait = c.role === 'it' ? 0.5 : 8 + this.rng() * 20;
+    } else if (c.mode === 'walking' && c.role === 'it') {
+      if (!c.helping || !c.helping.ticket || !c.helping.present) {
+        c.helping = null;
+        this.startWalk(c, c.seat!, 'returning');
+      } else {
+        c.mode = 'fixing';
+        c.wait = 2.5 + this.rng() * 3 / (1 + this.targets.stress);
+      }
+    } else if (c.mode === 'errand') {
+      c.pose = 'stand';
+    }
+  }
+
+  private updateWalls(dt: number, f: [number, number]): void {
+    this.layout.walls.forEach((w, i) => {
+      const facing = w.normal[0] * f[0] + w.normal[1] * f[1];
+      const target = facing < -0.2 ? CUT_HEIGHT : WALL_H;
+      const h = this.wallHeights[i];
+      const rate = 140 * dt;
+      this.wallHeights[i] = h < target ? Math.min(target, h + rate) : Math.max(target, h - rate);
+    });
+  }
+
+  /** Emit draw items and shadows for the frame. */
+  collect(time: number, items: DrawItem[], shadows: ShadowItem[], cameraForward: [number, number] = [0, 1]): void {
+    const L = this.layout;
+    const flagsFor = (id: number) => (id === this.selectedId ? 2 : id === this.hoverId ? 1 : 0);
+    for (const f of L.floors) items.push({ model: f.model, x: f.x, y: f.y, z: f.z, yaw: f.yaw, palRow: f.palRow });
+    L.walls.forEach((w, i) => items.push({ model: w.model, x: w.x, y: w.y, z: 0, yaw: w.yaw, maxLayer: Math.ceil(this.wallHeights[i]) }));
+    for (const p of L.posts) {
+      // A post is cut if any wall touching it is cut.
+      let h = WALL_H;
+      L.walls.forEach((w, i) => {
+        if (Math.abs(w.x - p.x) <= M / 2 + 1 && Math.abs(w.y - p.y) <= M / 2 + 1) h = Math.min(h, this.wallHeights[i]);
+      });
+      items.push({ model: p.model, x: p.x, y: p.y, z: 0, yaw: 0, maxLayer: Math.ceil(h) });
+    }
+    const filled = this.targets.filledSlots;
+    for (const p of L.props) {
+      if (p.slot && !filled.has(p.slot)) continue;
+      const id = this.propPick.get(p)!;
+      items.push({ model: p.model, x: p.x, y: p.y, z: p.z, yaw: p.yaw, palRow: p.palRow, pickId: id, flags: flagsFor(id) });
+      if (p.shadow) shadows.push({ x: p.x, y: p.y, rx: p.shadow[0], ry: p.shadow[1], alpha: p.shadow[2] });
+    }
+    for (const s of L.slots) {
+      if (filled.has(s.id)) continue;
+      const id = this.slotMarkerPick.get(s.id)!;
+      items.push({ model: 'slot_marker', x: s.x, y: s.y, z: 0, yaw: s.yaw, palRow: ROW.BASE, pickId: id, flags: flagsFor(id) || 0 });
+    }
+    for (const c of this.characters) {
+      if (!c.present) continue;
+      puppetParts({ x: c.x, y: c.y, yaw: c.yaw, pose: c.pose, phase: c.phase, palRow: c.palRow, pickId: c.pickId, flags: flagsFor(c.pickId) }, items, shadows);
+      if (c.ticket) {
+        const urgent = this.targets.stress > 0.6;
+        items.push({
+          model: 'ticket_bubble',
+          x: c.x,
+          y: c.y,
+          z: puppetHeadTop(c.pose) + 3 + Math.sin(time * 3 + c.phase) * 1.2,
+          // Billboard toward the camera with a little wobble, so the "!" is always readable.
+          yaw: faceYaw(-cameraForward[0], -cameraForward[1]) + Math.sin(time * 2.2 + c.phase) * 0.35,
+          palRow: urgent ? ROW.BASE : ROW.BUBBLE_AMBER,
+          pickId: c.pickId,
+        });
+      }
+    }
+  }
+}
