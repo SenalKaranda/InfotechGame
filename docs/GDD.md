@@ -360,7 +360,7 @@ The save format carries `mode` from day 1.
 - **World controls:** drag to rotate (yaw), wheel to zoom, right/middle-drag to pan,
   Q/E rotate, click to select. Walls between the camera and the room cut away
   automatically.
-- **Settings:** pixel size 1×–4× (default 3×, D21), SFX volume, reduce motion, UI scale.
+- **Settings:** pixel size 1×–4× (default 2×, D33), SFX volume, reduce motion, UI scale.
 - **Onboarding:** the first company's first 10 minutes double as the tutorial. The
   CEO's chat messages are the tutorial prompts ("hey can you also do IT? you're good
   with computers right").

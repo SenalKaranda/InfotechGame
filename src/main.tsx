@@ -22,7 +22,7 @@ try {
     '<div class="fatal"><h2>WebGL2 is not available</h2><p>Infotech renders its office with WebGL2. Try a current Chrome, Edge or Firefox with hardware acceleration on.</p></div>';
   throw e;
 }
-view.settings.pixelScale = Math.round(storedNumber('infotech.pixelScale', 3, 1, 4));
+view.settings.pixelScale = Math.round(storedNumber('infotech.pixelScale', 2, 1, 4));
 view.settings.reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const game = new Game();

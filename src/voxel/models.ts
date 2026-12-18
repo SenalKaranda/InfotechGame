@@ -326,6 +326,24 @@ function arm(): VoxelModel {
   return new VoxelBuilder(2, 3, 9).box(0, 0, 0, 2, 3, 9, P.SKIN).box(0, 0, 5, 2, 3, 4, P.SHIRT).box(0, 0, 5, 2, 3, 1, P.SHIRT_SHADE).build('arm');
 }
 
+/**
+ * Seated arm, bent at the elbow (rigid parts can't pitch, so the bend is modelled in).
+ * Faces −y: the upper arm hangs at the back (y 6..9), the forearm runs forward along the
+ * desk (z 0..2). The hand is a separate part so it can tap while the arm stays put.
+ * Pivot = the upper arm's centre, so it can be placed at the shoulder.
+ */
+function armSeated(): VoxelModel {
+  const b = new VoxelBuilder(2, 9, 6);
+  b.box(0, 2, 0, 2, 7, 2, P.SKIN); // forearm
+  b.box(0, 6, 2, 2, 3, 2, P.SKIN); // upper arm below the sleeve
+  b.box(0, 6, 4, 2, 3, 2, P.SHIRT).box(0, 6, 4, 2, 3, 1, P.SHIRT_SHADE); // sleeve
+  return b.build('arm_seated', [1, 7.5]);
+}
+
+function hand(): VoxelModel {
+  return new VoxelBuilder(2, 2, 2).box(0, 0, 0, 2, 2, 2, P.SKIN).box(0, 1, 0, 2, 1, 1, P.SKIN_SHADE).build('hand');
+}
+
 function leg(): VoxelModel {
   const b = new VoxelBuilder(3, 4, 12);
   b.box(0, 0, 0, 3, 4, 2, P.SHOES);
@@ -352,6 +370,6 @@ export function allModels(): VoxelModel[] {
     cubicleWall(), filingCabinet(), whiteboard(), boxStack(),
     paperPile(3, 'paper_s'), paperPile(6, 'paper_m'), paperPile(11, 'paper_l'),
     trashBin(), outOfOrderSign(), ticketBubble(), slotMarker(),
-    head(), torso(), arm(), leg(), legsSeated(),
+    head(), torso(), arm(), armSeated(), hand(), leg(), legsSeated(),
   ];
 }

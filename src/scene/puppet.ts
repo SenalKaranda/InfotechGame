@@ -42,13 +42,18 @@ export function puppetParts(p: PuppetState, out: DrawItem[], shadows: ShadowItem
   const s = Math.sin(p.phase);
   if (p.pose === 'sit' || p.pose === 'type') {
     const typing = p.pose === 'type';
-    const tl = typing ? Math.max(0, Math.sin(p.phase * 2.3)) * 0.8 : 0;
-    const tr = typing ? Math.max(0, Math.sin(p.phase * 2.3 + 2)) * 0.8 : 0;
+    // Seated at a desk: lean in one voxel, forearms flat on the desk (z 13 = just above the
+    // keyboard), hands at its near edge. Only the hands move when typing; moving whole arms
+    // read as pistons.
+    const lean = typing ? -0.5 : 0.5;
+    const tap = (o: number) => (typing ? Math.max(0, Math.sin(p.phase * 2.6 + o)) : 0);
     place(out, p, 'legs_seated', 0, 0, 1);
-    place(out, p, 'torso', 0, 0.5, 9);
-    place(out, p, 'arm', -5, -2.5, 10 + tl);
-    place(out, p, 'arm', 5, -2.5, 10 + tr);
-    place(out, p, 'head', 0, 0.5, 19 + (typing ? Math.sin(p.phase * 0.7) * 0.3 : 0));
+    place(out, p, 'torso', 0, lean, 9);
+    for (const [sx, o] of [[-5, 0], [5, 2.1]] as const) {
+      place(out, p, 'arm_seated', sx, lean, 13);
+      place(out, p, 'hand', sx, lean - 6.5, 13 + tap(o) * 0.9);
+    }
+    place(out, p, 'head', 0, lean, 19 + (typing ? Math.sin(p.phase * 0.7) * 0.3 : 0));
     return;
   }
   const walking = p.pose === 'walk';

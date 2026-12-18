@@ -68,7 +68,7 @@ That's all sprite stacking is, expressed in 3D. As a result:
 - **Gaps between slices:** a layer's on-screen step is `cos(elevation) × voxelPx`.
   When that exceeds 1 target pixel (zoomed in), each layer is drawn as
   `n = ceil(step)` sub-slices so the stack stays solid. Instances scale with zoom.
-  At default chunky settings n = 1–2.
+  At default settings (2×, zoom 1) n = 1.
 - **Per-instance data:** world position, yaw, atlas rect of the model, layer index
   and sub-slice offset, palette row, pick ID, flags. **One instanced draw call** covers
   the scene.

@@ -29,7 +29,7 @@ export interface PerfSample {
 export class WorldView {
   readonly renderer: StackRenderer;
   readonly scene: Scene;
-  settings: ViewSettings = { pixelScale: 3, outline: true, reduceMotion: false };
+  settings: ViewSettings = { pixelScale: 2, outline: true, reduceMotion: false };
   onPick: ((id: number, info: PickInfo | undefined) => void) | null = null;
   onHover: ((info: PickInfo | undefined) => void) | null = null;
   ambient: [number, number, number] = [1, 1, 0.97];
@@ -54,10 +54,10 @@ export class WorldView {
     this.renderer = new StackRenderer(canvas, atlas, buildPaletteData());
     this.scene = new Scene(buildStartupLayout());
     const cam = this.renderer.camera;
-    // Frame the IT corner (your desk + the IT desk slots) at zoom 1 = one voxel per game pixel.
-    // The whole office can't fit between the side panels at chunky 3x on a 1280-1440 px screen.
-    cam.targetX = 14 * 16;
-    cam.targetY = 6 * 16;
+    // Centre the whole office at zoom 1 (one voxel per game pixel). At the default 2x pixels it
+    // fits between the side panels from ~1440 px wide; at 1280 px the IT corner stays in view.
+    cam.targetX = 11 * 16;
+    cam.targetY = 7.5 * 16;
     cam.zoom = 1;
     cam.yaw = -0.4;
     this.bindInput();

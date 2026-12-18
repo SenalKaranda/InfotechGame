@@ -56,11 +56,9 @@ real GPU. The 60 fps exit criterion needs the director's machine (press F3).
 4. **Idle (never touching anything) stalls at 12–22 employees** with CSAT in the teens.
    That's the intended soft pressure for Standard mode, but whether it feels fair is a
    playtest question.
-5. **Camera vs chunky pixels:** at the default 3× pixel size the office (~1,275 px wide at
-   zoom 1) cannot fit between the side panels on a 1280–1440 px screen. The default
-   camera frames the IT corner instead, and "Show me" links pan to slots. If that feels
-   cramped, the options are a 2× default below 1600 px, collapsible panels, or a smaller
-   startup office.
+5. **Camera vs panels:** at 3× the office could not fit between the side panels. With the
+   2× default (D33) it fits from ~1440 px wide; at 1280 px the left edge sits under the
+   left panel. "Show me" links pan to slots either way.
 
 ## Biggest risks (ranked)
 

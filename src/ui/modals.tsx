@@ -240,7 +240,7 @@ export function SettingsModal({ ctx, onClose }: { ctx: Ctx; onClose: () => void 
         <h2>Settings</h2>
         <label class="field">
           <span>
-            Pixel size: <b>{v.pixelScale}×</b> {v.pixelScale >= 3 ? '(chunky, the intended look)' : v.pixelScale === 1 ? '(crisp, smoothest rotation)' : ''}
+            Pixel size: <b>{v.pixelScale}×</b> {v.pixelScale === 2 ? '(default)' : v.pixelScale >= 3 ? '(chunky; the office will need more panning)' : '(crisp, smoothest rotation)'}
           </span>
           <input
             type="range"

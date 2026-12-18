@@ -123,10 +123,10 @@ check('QBR resolves and lands in history', s.qbr.pending === null && s.qbr.histo
 // Settings: pixel scale persists.
 await page.click('.icon-btn[title="Settings"]');
 await page.waitForSelector('.settings');
-await page.locator('.settings input[type=range]').first().fill('2');
+await page.locator('.settings input[type=range]').first().fill('3');
 await page.waitForTimeout(300);
 await shot('06-settings');
-check('pixel scale setting persists', (await page.evaluate(() => localStorage.getItem('infotech.pixelScale'))) === '2');
+check('pixel scale setting persists', (await page.evaluate(() => localStorage.getItem('infotech.pixelScale'))) === '3');
 await page.locator('.settings .btn.primary').click();
 
 // Save round trip: reload keeps the game.

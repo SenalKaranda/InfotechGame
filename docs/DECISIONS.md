@@ -25,7 +25,7 @@ pushback raised at the time, so we can see why it was made before revisiting it.
 | D18 | Renderer | **Sprite stacking, free yaw rotation, fixed pitch, zoom** | Stacking can't tilt far (gaps between slices). It is fill-rate heavy, but fine with WebGL instancing. |
 | D19 | Art source | **Voxel models authored in code/data** | Renderer-agnostic: the same data can feed stacking, meshing, or baked sprites. Programmer-art ceiling. |
 | D20 | Characters | **Stacked rigid-part puppets** | Parts can only translate and rotate around the vertical axis. No limb pitch/roll, so walks are bob-and-slide. |
-| D21 | Pixel look | **Integer pixel-size slider (1×–4×), default chunky (3×)** | World renders to an offscreen target. UI stays native. Chunky mode shimmers when rotating (accepted). |
+| D21 | Pixel look | **Integer pixel-size slider (1×–4×), default chunky (3×)**, *default changed to 2× by D33* | World renders to an offscreen target. UI stays native. Chunky mode shimmers when rotating (accepted). |
 | D22 | Mood | **Drab corporate, satirized** | Beige, grey, fluorescent. Colour is earned by good IT (LEDs, dashboards, plants that live). |
 | D23 | Platform | **Web first, desktop wrapper later** | Desktop browser only for v1 (≥1280px). Phones get a notice. |
 | D24 | Stack | **TypeScript + Vite + custom WebGL2** | DOM overlay for UI (Preact, chosen by Claude: smallest practical declarative UI). |
@@ -37,6 +37,7 @@ pushback raised at the time, so we can see why it was made before revisiting it.
 | D30 | Plan format | **Repo markdown only** | `docs/`. |
 | D31 | Title | **TBD** | Codename in code and docs: **"Infotech"**. |
 | D32 | First session delivers | **Plan → renderer spike → core slice** | — |
+| D33 | Default pixel size (amends D21) | **2×** (director, first playtest) | At 2× and zoom 1 the whole startup office fits between the side panels from ~1440 px wide. Trade-off: people are ~12 px tall at default zoom, so detail needs zooming in. Slider still 1×–4×. |
 
 ## Open questions (to resolve during development)
 
