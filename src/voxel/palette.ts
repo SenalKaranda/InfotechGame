@@ -18,6 +18,7 @@ const entries: [name: string, hex: string][] = [
   ['FLOOR_IT_FLECK', '#4d7a7d'],
   // IT identity colour (shirts, headsets, sign). Nothing else in the office is this cyan.
   ['IT_CYAN', '#27a9b8'],
+  ['IT_CYAN_DARK', '#1c7f8b'],
   ['HEADSET', '#2a2d33'],
   ['SLOT_HATCH', '#7b8796'],
   ['LINO', '#cdc5ae'],
@@ -139,7 +140,8 @@ addRow('GHOST', Object.fromEntries(entries.map(([n]) => [n, '#7c8a99'])));
 // Character variants: deterministic combos of skin / hair / shirt / pants
 const SKINS = ['#f1c9a5', '#e0b48f', '#c68e63', '#a06a43', '#7a4b2c', '#5b3a24'];
 const HAIRS = ['#2a1d14', '#3b2a1e', '#6b4a2b', '#a8793f', '#d9c27a', '#8a8a8a', '#c4532d', '#1a1a1a'];
-const SHIRTS = ['#8aa3c2', '#c2c7cc', '#a3b48a', '#c9a07a', '#9b8ab8', '#d6d2c2', '#7a8fa0', '#b86b5e', '#5e7d6a', '#e2dccb'];
+// No near-white shirts: white is the IT manager's (you). No cyan either: cyan is IT.
+const SHIRTS = ['#8aa3c2', '#9fb0b8', '#a3b48a', '#c9a07a', '#9b8ab8', '#b7a58c', '#7a8fa0', '#b86b5e', '#5e7d6a', '#a69aa8'];
 const PANTS = ['#3a3f4a', '#2b2e33', '#5a5346', '#3d4f66', '#6a6a6a'];
 
 export const CHARACTER_ROWS: number[] = [];
@@ -160,10 +162,13 @@ for (let i = 0; i < 48; i++) {
 // IT wears the department polo (IT cyan) and a headset; employees never wear cyan.
 const IT_SHIRT = '#27a9b8';
 const IT_SHIRT_SHADE = '#1f8996';
+// You: the IT manager. White shirt, cyan tie (a separate part), headset; no lanyard.
+const MANAGER_SHIRT = '#eef0ec';
 ROW.PLAYER = addRow('PLAYER', {
-  SHIRT: IT_SHIRT,
-  SHIRT_SHADE: IT_SHIRT_SHADE,
-  LANYARD: '#e2c23a',
+  SHIRT: MANAGER_SHIRT,
+  SHIRT_SHADE: '#c9cdc8',
+  LANYARD: MANAGER_SHIRT,
+  PANTS: '#2b2e33',
   HAIR: '#2a1d14',
   SKIN: '#c68e63',
   SKIN_SHADE: shade('#c68e63', 0.85),

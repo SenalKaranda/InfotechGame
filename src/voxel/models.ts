@@ -364,6 +364,13 @@ function headset(): VoxelModel {
   return b.build('headset');
 }
 
+/** The IT manager's tie, worn on the front of the torso. 2 wide, knot on top. */
+function tie(): VoxelModel {
+  const b = new VoxelBuilder(2, 1, 7).box(0, 0, 0, 2, 1, 6, P.IT_CYAN).box(0, 0, 6, 2, 1, 1, P.IT_CYAN_DARK);
+  b.set(0, 0, 2, P.IT_CYAN_DARK).set(1, 0, 4, P.IT_CYAN_DARK); // a little stripe
+  return b.build('tie');
+}
+
 /** Freestanding "IT" sign, lettered on both faces (the back is mirrored so it reads right). */
 function signIT(): VoxelModel {
   const W = 15;
@@ -409,6 +416,6 @@ export function allModels(): VoxelModel[] {
     cubicleWall(), filingCabinet(), whiteboard(), boxStack(),
     paperPile(3, 'paper_s'), paperPile(6, 'paper_m'), paperPile(11, 'paper_l'),
     trashBin(), outOfOrderSign(), ticketBubble(), slotMarker(),
-    head(), headset(), torso(), arm(), armSeated(), hand(), leg(), legsSeated(), signIT(),
+    head(), headset(), tie(), torso(), arm(), armSeated(), hand(), leg(), legsSeated(), signIT(),
   ];
 }

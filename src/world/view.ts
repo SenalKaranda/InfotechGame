@@ -46,6 +46,9 @@ export class WorldView {
   /** Smooth camera move toward a world point (voxels), cancelled by any manual pan. */
   private focus: { x: number; y: number } | null = null;
   private fpsAcc = { frames: 0, time: 0 };
+  /** Camera state at the last hover pick: if the camera moves under a still mouse, re-pick. */
+  private lastPickCam = '';
+  private lastPickTime = 0;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const t0 = performance.now();
@@ -182,8 +185,14 @@ export class WorldView {
     const opts = this.renderOptions();
     this.renderer.render(this.items, this.shadows, opts);
 
+    // A camera move (WASD, "Show me", zoom) changes what's under a still cursor: re-pick,
+    // throttled, so the hover label never names someone who has scrolled away.
+    const camKey = `${Math.round(cam.targetX)},${Math.round(cam.targetY)},${cam.yaw.toFixed(3)},${cam.zoom.toFixed(3)}`;
+    if (camKey !== this.lastPickCam && this.time - this.lastPickTime > 0.1) this.mouse.moved = true;
     if (this.mouse.moved && this.mouse.inside && !this.drag) {
       this.mouse.moved = false;
+      this.lastPickCam = camKey;
+      this.lastPickTime = this.time;
       const id = this.renderer.pick(this.mouse.x, this.mouse.y, opts);
       if (id !== this.scene.hoverId) {
         this.scene.hoverId = id;

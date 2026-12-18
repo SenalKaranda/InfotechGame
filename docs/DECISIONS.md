@@ -38,7 +38,7 @@ pushback raised at the time, so we can see why it was made before revisiting it.
 | D31 | Title | **TBD** | Codename in code and docs: **"Infotech"**. |
 | D32 | First session delivers | **Plan → renderer spike → core slice** | — |
 | D33 | Default pixel size (amends D21) | **2×** (director, first playtest) | At 2× and zoom 1 the whole startup office fits between the side panels from ~1440 px wide. Trade-off: people are ~12 px tall at default zoom, so detail needs zooming in. Slider still 1×–4×. |
-| D34 | IT vs users must be told apart at a glance | **One IT colour (cyan) in the world and the UI; an IT area with its own floor, partition and sign; IT wears headsets** (director, first playtest) | Cyan is identity only, never status (status stays green/amber/red). Employees never wear cyan. The 3D view uses the sim's tech names. Future IT rooms (helpdesk, NOC, SOC) follow the same floor + sign rule. |
+| D34 | IT vs users must be told apart at a glance | **One IT colour (cyan) in the world and the UI; an IT area with its own floor, partition and sign; IT wears headsets** (director, first playtest) | Cyan is identity only, never status (status stays green/amber/red). Employees never wear cyan. The 3D view uses the sim's tech names. Future IT rooms (helpdesk, NOC, SOC) follow the same floor + sign rule. You (the IT manager) wear a white shirt and cyan tie with the headset, so employees have no near-white shirts. |
 
 ## Open questions (to resolve during development)
 

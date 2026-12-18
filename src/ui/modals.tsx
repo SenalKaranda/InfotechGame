@@ -119,7 +119,7 @@ export function WelcomeModal({ ctx, onStart }: { ctx: Ctx; onStart: () => void }
         </p>
         <ul class="small">
           <li>
-            <b class="it-text">Cyan polo + headset = your IT team</b> (and you), working from the teal-floored IT area. Everyone else is a user.
+            <b class="it-text">Cyan polo + headset = your IT team</b>, working from the teal-floored IT area. You're the one in the white shirt and cyan tie. Everyone else is a user.
           </li>
           <li>Keep tickets moving. Click the <b class="alert-text">!</b> bubbles over users to fix things yourself; hire help as you grow.</li>
           <li>Good IT grows the company, and a growing company means more users, more tickets and a hotter server.</li>

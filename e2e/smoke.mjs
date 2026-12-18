@@ -138,6 +138,24 @@ s = await state();
 check('save survives a reload', s.flags.welcomed && s.techs.length === 1 && s.day >= before - 0.01, `day ${s.day.toFixed(2)}`);
 check('no welcome modal after reload', (await page.locator('.welcome').count()) === 0);
 
+// Hover label: the player reads as the IT manager, and the label clears when the camera moves away
+// under a still mouse (it used to stay, naming whoever had been under the cursor).
+{
+  const hp = await page.evaluate(() => {
+    const v = window.__view, r = v.canvas.getBoundingClientRect();
+    const h = v.scene.headPosition('player_99');
+    const [x, y] = v.renderer.camera.project(h[0], h[1], h[2] - 6, r.width, r.height);
+    return { x, y };
+  });
+  await page.mouse.move(hp.x, hp.y);
+  await page.waitForTimeout(600);
+  const before = (await page.locator('.hover-tag').count()) ? await page.locator('.hover-tag').textContent() : '';
+  await page.evaluate(() => window.__view.focusOn(3, 12));
+  await page.waitForTimeout(2000);
+  const after = (await page.locator('.hover-tag').count()) ? await page.locator('.hover-tag').textContent() : '';
+  check('hovering you says IT Manager; label clears when the camera moves away', /IT Manager/.test(before) && !/IT Manager/.test(after), `before "${before}", after "${after}"`);
+}
+
 // Sandboxed frames and some private modes throw on localStorage access: the game must still boot and run.
 const blocked = await browser.newPage({ viewport: { width: 1440, height: 860 } });
 const blockedErrors = [];

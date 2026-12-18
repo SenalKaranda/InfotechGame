@@ -439,7 +439,7 @@ export class Scene {
     for (const c of this.characters) {
       if (!c.present) continue;
       puppetParts(
-        { x: c.x, y: c.y, yaw: c.yaw, pose: c.pose, phase: c.phase, palRow: c.palRow, pickId: c.pickId, flags: flagsFor(c.pickId), headset: c.role !== 'employee' },
+        { x: c.x, y: c.y, yaw: c.yaw, pose: c.pose, phase: c.phase, palRow: c.palRow, pickId: c.pickId, flags: flagsFor(c.pickId), headset: c.role !== 'employee', tie: c.role === 'player' },
         items,
         shadows,
       );

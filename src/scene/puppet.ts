@@ -18,6 +18,8 @@ export interface PuppetState {
   flags: number;
   /** IT staff and the player wear a headset: their silhouette, not just their shirt, says IT. */
   headset?: boolean;
+  /** The player (IT manager) also wears a tie. */
+  tie?: boolean;
 }
 
 function place(out: DrawItem[], p: PuppetState, model: string, lx: number, ly: number, z: number): void {
@@ -51,6 +53,8 @@ export function puppetParts(p: PuppetState, out: DrawItem[], shadows: ShadowItem
     const tap = (o: number) => (typing ? Math.max(0, Math.sin(p.phase * 2.6 + o)) : 0);
     place(out, p, 'legs_seated', 0, 0, 1);
     place(out, p, 'torso', 0, lean, 9);
+    // Torso front face is 2.5 voxels ahead of its centre; the tie hangs just in front of it.
+    if (p.tie) place(out, p, 'tie', 0, lean - 3, 11);
     for (const [sx, o] of [[-5, 0], [5, 2.1]] as const) {
       place(out, p, 'arm_seated', sx, lean, 13);
       place(out, p, 'hand', sx, lean - 6.5, 13 + tap(o) * 0.9);
@@ -66,6 +70,7 @@ export function puppetParts(p: PuppetState, out: DrawItem[], shadows: ShadowItem
   place(out, p, 'leg', -2, -swing, walking ? Math.max(0, s) * 0.9 : 0);
   place(out, p, 'leg', 2, swing, walking ? Math.max(0, -s) * 0.9 : 0);
   place(out, p, 'torso', 0, 0, 12 + bob);
+  if (p.tie) place(out, p, 'tie', 0, -3, 14 + bob);
   place(out, p, 'arm', -5, swing, 12.5 + bob);
   place(out, p, 'arm', 5, -swing, 12.5 + bob);
   place(out, p, 'head', 0, 0, 22 + bob);
