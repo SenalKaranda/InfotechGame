@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { Sfx } from './audio/sfx';
 import { TIER1_SLOTS } from './content/company';
 import { Game } from './game/controller';
+import { storedNumber } from './game/storage';
 import { App } from './ui/App';
 import { ROW } from './voxel/palette';
 import { WorldView } from './world/view';
@@ -11,11 +12,6 @@ import './styles.css';
  * Entry point: one fixed-step sim (Game), one 3D view (WorldView), one Preact UI.
  * The view is a *picture* of the sim (D9): every frame we derive scene targets from state.
  */
-
-function storedNumber(key: string, fallback: number, min: number, max: number): number {
-  const v = Number(localStorage.getItem(key));
-  return Number.isFinite(v) && localStorage.getItem(key) !== null ? Math.min(max, Math.max(min, v)) : fallback;
-}
 
 const canvas = document.getElementById('world') as HTMLCanvasElement;
 let view: WorldView;

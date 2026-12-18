@@ -138,6 +138,24 @@ s = await state();
 check('save survives a reload', s.flags.welcomed && s.techs.length === 1 && s.day >= before - 0.01, `day ${s.day.toFixed(2)}`);
 check('no welcome modal after reload', (await page.locator('.welcome').count()) === 0);
 
+// Sandboxed frames and some private modes throw on localStorage access: the game must still boot and run.
+const blocked = await browser.newPage({ viewport: { width: 1440, height: 860 } });
+const blockedErrors = [];
+blocked.on('pageerror', (e) => blockedErrors.push(e.message));
+await blocked.addInitScript(() => {
+  Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } });
+});
+await blocked.goto(url);
+await blocked.waitForSelector('.welcome', { timeout: 15000 }).catch(() => {});
+const bootedBlocked = (await blocked.locator('.welcome').count()) === 1;
+if (bootedBlocked) {
+  await blocked.click('.welcome .btn.primary');
+  await blocked.waitForTimeout(1500);
+}
+const dayBlocked = await blocked.evaluate(() => window.__game?.state.day ?? -1);
+check('boots and runs with localStorage blocked', bootedBlocked && dayBlocked > 0 && blockedErrors.length === 0, `day ${dayBlocked.toFixed?.(2)} ${blockedErrors.join(' | ')}`);
+await blocked.close();
+
 const perf = await page.evaluate(() => window.__view.perf);
 console.log(`perf (SwiftShader, CPU-rendered: not representative of a real GPU): ${perf.fps.toFixed(0)} fps, ${perf.slices} slices, ${perf.drawCalls} calls`);
 check('no console errors', errors.length === 0, errors.join(' | '));

@@ -32,9 +32,9 @@ a few M3 items pulled forward because the loop needed them: infra capacity and
 outages, server-closet rack slots, tech debt, burnout and attrition, offline progress
 with "While you were out", and the CEO-chat tutorial.
 
-**Verified here:** 25 unit tests; an e2e smoke test (16 checks: fresh start, GPU-picking
+**Verified here:** 25 unit tests; an e2e smoke test (18 checks: fresh start, GPU-picking
 a slot in the 3D view, buying, hiring, the clock, pause, a crisis card, a QBR, settings,
-save and reload, no console errors) passes against both the dev server and the
+save and reload, booting with storage blocked, no console errors) passes against both the dev server and the
 production build; production bundle is 46 KB gzipped JS.
 
 **Not verified:** real-GPU performance. The only browser here is software-rendered

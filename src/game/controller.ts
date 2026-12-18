@@ -4,6 +4,7 @@ import { computeRates, type Rates } from '../sim/rates';
 import { deserialize, SAVE_KEY, serialize } from '../sim/save';
 import { newGame, type GameState, type Mode } from '../sim/state';
 import { applyCommand, step, type Command, type SimEvent } from '../sim/step';
+import { store } from './storage';
 
 export type EventListener = (events: SimEvent[]) => void;
 
@@ -21,7 +22,7 @@ export class Game {
   private saveTimer = 0;
   private pending: SimEvent[] = [];
 
-  constructor(private storage: Storage | null = typeof localStorage !== 'undefined' ? localStorage : null) {
+  constructor(private storage: Storage | null = store) {
     const loaded = this.load();
     if (loaded) {
       this.state = loaded.state;

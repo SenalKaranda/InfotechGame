@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { TIER1 } from '../content/company';
 import { CARD } from '../content/events';
 import type { OfflineReport } from '../sim/offline';
+import { store } from '../game/storage';
 import { exportString, importString } from '../sim/save';
 import { calendar } from '../sim/state';
 import { optionAvailable } from '../sim/step';
@@ -230,6 +231,8 @@ export function SettingsModal({ ctx, onClose }: { ctx: Ctx; onClose: () => void 
   const [, force] = useState(0);
   const [io, setIo] = useState('');
   const [msg, setMsg] = useState('');
+  // Two-click confirm: window.confirm() is blocked in sandboxed frames and is ugly anyway.
+  const [armed, setArmed] = useState(false);
   const upd = () => force((x) => x + 1);
   return (
     <div class="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -247,7 +250,7 @@ export function SettingsModal({ ctx, onClose }: { ctx: Ctx; onClose: () => void 
             value={v.pixelScale}
             onInput={(e) => {
               v.pixelScale = +(e.target as HTMLInputElement).value;
-              localStorage.setItem('infotech.pixelScale', String(v.pixelScale));
+              store?.setItem('infotech.pixelScale', String(v.pixelScale));
               upd();
             }}
           />
@@ -273,7 +276,7 @@ export function SettingsModal({ ctx, onClose }: { ctx: Ctx; onClose: () => void 
             value={ctx.sfx.volume}
             onInput={(e) => {
               ctx.sfx.volume = +(e.target as HTMLInputElement).value;
-              localStorage.setItem('infotech.volume', String(ctx.sfx.volume));
+              store?.setItem('infotech.volume', String(ctx.sfx.volume));
               ctx.sfx.click();
               upd();
             }}
@@ -308,14 +311,17 @@ export function SettingsModal({ ctx, onClose }: { ctx: Ctx; onClose: () => void 
           <button
             class="btn small danger"
             onClick={() => {
-              if (confirm('Start over? Your current save will be overwritten.')) {
-                ctx.game.reset();
-                ctx.refresh();
-                onClose();
+              if (!armed) {
+                setArmed(true);
+                setMsg('Click "Really start over?" to overwrite your save.');
+                return;
               }
+              ctx.game.reset();
+              ctx.refresh();
+              onClose();
             }}
           >
-            New game
+            {armed ? 'Really start over?' : 'New game'}
           </button>
         </div>
         {msg && <div class="hint">{msg}</div>}
