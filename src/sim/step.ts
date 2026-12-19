@@ -1,9 +1,10 @@
-import { BOARD, CEO, FIX_LINES, HIRE_LINES, OUTAGE_LINES, QUIT_LINES, TECH_NAMES, TICKET_LINES, type TicketCategory } from '../content/chat';
+import { BOARD, CEO, CONTRACT_LINES, CONTRACTOR_NAMES, FINANCE, FIX_LINES, HIRE_LINES, OUTAGE_LINES, QUIT_LINES, TECH_NAMES, TICKET_LINES, type TicketCategory } from '../content/chat';
 import { TIER1, TIER1_SLOTS, TIME } from '../content/company';
-import { CARDS, CARD, type CardOption, type Effects } from '../content/events';
+import { CARDS, CARD, SECURITY_CARDS, type CardOption, type Effects } from '../content/events';
 import { ITEM } from '../content/items';
 import { PROJECT } from '../content/projects';
-import { computeRates, type Rates } from './rates';
+import { GOALS, goalAvailable, goalDone } from './goals';
+import { computeMods, computeRates, type Rates } from './rates';
 import { pickLine, random, type ChatMsg, type GameState, type QbrResult } from './state';
 
 /** Transient events for SFX/visuals/toasts. Never stored in the save. */
@@ -22,6 +23,11 @@ export type SimEvent =
   | { type: 'project'; id: string }
   | { type: 'buy'; item: string }
   | { type: 'milestone' }
+  | { type: 'goal'; id: string }
+  | { type: 'incident'; id: string }
+  | { type: 'swept'; amount: number }
+  | { type: 'contractor'; name: string }
+  | { type: 'contractEnd'; name: string }
   | { type: 'error'; message: string };
 
 export interface StepOptions {
@@ -65,6 +71,8 @@ export function applyEffects(s: GameState, e: Effects): void {
   if (e.techDebt) s.techDebt = Math.max(0, s.techDebt + e.techDebt);
   if (e.integrity) s.integrity = Math.min(100, Math.max(-100, s.integrity + e.integrity));
   if (e.confidence) setConfidence(s, s.confidence + e.confidence);
+  if (e.apps) s.apps = Math.max(1, s.apps + e.apps);
+  if (e.burnout) s.burnout = Math.min(100, Math.max(0, s.burnout + e.burnout));
   // e.outage is applied by the caller, which owns the event list.
   if (e.flag) s.flags[e.flag] = true;
 }
@@ -76,7 +84,7 @@ function setConfidence(s: GameState, c: number): void {
 
 function startOutage(s: GameState, days: number, out: SimEvent[]): void {
   if (s.outage.remaining > 0) return;
-  s.outage.remaining = days * (s.projects.kb?.done ? 0.8 : 1) * (1 + s.techDebt);
+  s.outage.remaining = days * computeMods(s).outageLength * (1 + s.techDebt);
   s.outage.count++;
   s.backlog += s.company.headcount * TIER1.outageTicketStorm;
   for (let i = 0; i < 2; i++) chat(s, userName(s), pickLine(s, 'outage', OUTAGE_LINES), 'outage');
@@ -89,6 +97,7 @@ export type Command =
   | { type: 'buyItem'; slot: string; item: string }
   | { type: 'hire' }
   | { type: 'letGo' }
+  | { type: 'contract' }
   | { type: 'startProject'; id: string }
   | { type: 'personalFix' }
   | { type: 'chooseCard'; option: string }
@@ -112,6 +121,13 @@ export function canHire(s: GameState): string | null {
   const r = computeRates(s);
   if (r.freeDesks <= 0) return 'No free desk. Put a desk in an IT desk slot first.';
   if (s.budget < TIER1.hireFee) return `Hiring costs $${TIER1.hireFee.toLocaleString()} up front.`;
+  return null;
+}
+
+export function canContract(s: GameState): string | null {
+  if (s.contractors.length >= TIER1.contractorMax) return `At most ${TIER1.contractorMax} contractors at a time.`;
+  // No agency signs you without a week's money in the bank.
+  if (s.budget < TIER1.contractorPerDay * 7) return `The agency wants to see a week's fees in the budget ($${(TIER1.contractorPerDay * 7).toLocaleString()}).`;
   return null;
 }
 
@@ -147,9 +163,11 @@ function resolveCard(s: GameState, optionId: string | null, auto: boolean, out: 
   }
   applyEffects(s, effects);
   if (effects.outage) startOutage(s, effects.outage, out);
+  // The board counts the incidents that became news: real outages or a confidence hit.
+  if (card.security && ((effects.outage ?? 0) >= 1 || (effects.confidence ?? 0) < 0)) s.security.majorThisQuarter++;
   s.cardLog.push({ day: s.day, id: card.id, option: opt.id, result, auto });
   if (s.cardLog.length > 30) s.cardLog.shift();
-  s.cardCooldowns[card.id] = s.day + 75;
+  s.cardCooldowns[card.id] = s.day + (card.security ? 30 : 75);
   s.card = null;
   chat(s, 'IT', `${card.title}: ${result}`, 'it');
   out.push({ type: 'cardResolved', id: card.id, auto, result });
@@ -158,7 +176,7 @@ function resolveCard(s: GameState, optionId: string | null, auto: boolean, out: 
 function resolveQbr(s: GameState, choice: 'honest' | 'spin', out: SimEvent[]): void {
   const q = s.qbr.pending;
   if (!q) return;
-  const metList = Object.values(q.met);
+  const metList = Object.values(q.met).filter((m) => m !== undefined);
   let delta = 0;
   for (const m of metList) delta += m ? 6 : choice === 'spin' ? -2 : -7;
   const missed = metList.some((m) => !m);
@@ -177,6 +195,7 @@ function resolveQbr(s: GameState, choice: 'honest' | 'spin', out: SimEvent[]): v
     if (!q.met.uptime) comments.push(BOARD.uptime[0]);
     if (!q.met.csat) comments.push(BOARD.csat[0]);
     if (!q.met.budget) comments.push(BOARD.budget[0]);
+    if (q.met.security === false) comments.push(BOARD.security[0]);
     comments.push(BOARD.honestMiss[0]);
   }
   // The ratchet (GDD §9): hit a target and it moves.
@@ -224,6 +243,14 @@ export function applyCommand(s: GameState, c: Command, out: SimEvent[]): void {
       chat(s, 'HR', `${t.name} was let go. The team noticed.`, 'system');
       return;
     }
+    case 'contract': {
+      if (fail(canContract(s))) return;
+      const name = CONTRACTOR_NAMES[(s.nextContractorId - 1) % CONTRACTOR_NAMES.length];
+      s.contractors.push({ id: s.nextContractorId++, name, until: s.day + TIER1.contractorDays });
+      chat(s, 'IT', CONTRACT_LINES.start.replace('{name}', name), 'system');
+      out.push({ type: 'contractor', name });
+      return;
+    }
     case 'startProject': {
       if (fail(canStartProject(s, c.id))) return;
       s.budget -= PROJECT[c.id].cost;
@@ -240,9 +267,15 @@ export function applyCommand(s: GameState, c: Command, out: SimEvent[]): void {
       out.push({ type: 'personalFix' });
       return;
     }
-    case 'chooseCard':
+    case 'chooseCard': {
+      // An option you can't take is refused, not silently swapped for the default.
+      const opt = s.card && CARD[s.card.id].options.find((o) => o.id === c.option);
+      if (!s.card) return;
+      if (!opt) return void fail('Unknown option.');
+      if (!optionAvailable(s, opt)) return void fail('That option isn\'t available to you.');
       resolveCard(s, c.option, false, out);
       return;
+    }
     case 'chooseQbr':
       resolveQbr(s, c.choice, out);
       return;
@@ -259,9 +292,10 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
   const r = computeRates(s);
   const H0 = s.company.headcount;
 
-  // growth
+  // growth: new people bring new apps (D35)
   s.company.headcount = Math.max(8, H0 + r.growthPerDay * dt);
   s.company.peakHeadcount = Math.max(s.company.peakHeadcount, s.company.headcount);
+  if (r.growthPerDay > 0) s.apps += r.growthPerDay * dt * T.appsPerHire * r.mods.appGrowth;
 
   // tickets in
   const created = r.inflowPerDay * dt;
@@ -289,10 +323,8 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
   // KPIs (exponential smoothing; GDD §5.2)
   s.kpi.sla += (r.slaInstant - s.kpi.sla) * Math.min(1, dt / 4);
   s.kpi.csatBonus *= Math.exp(-dt / 30);
-  const upTerm = Math.min(1, Math.max(-1, (s.kpi.uptime - 0.95) / 0.05));
-  // Users are never 100% happy: ~85 is a great department. Tech debt shows up as friction.
-  const csatTarget = Math.min(100, Math.max(0, 15 + 60 * s.kpi.sla + 10 * upTerm - 25 * s.techDebt + r.itemsCsat + s.kpi.csatBonus));
-  s.kpi.csat += (csatTarget - s.kpi.csat) * Math.min(1, dt / 8);
+  // The target and its parts live in computeRates, so the UI can show exactly why CSAT moves.
+  s.kpi.csat += (r.csatTarget - s.kpi.csat) * Math.min(1, dt / 8);
   s.kpi.uptime += ((s.outage.remaining > 0 ? 0 : 1) - s.kpi.uptime) * Math.min(1, dt / 30);
 
   // infrastructure
@@ -307,6 +339,9 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
     startOutage(s, T.outageDays, out);
   }
   if (r.infraUtil > 1) s.techDebt += 0.002 * dt;
+  // Skipped upkeep doesn't disappear. It turns into debt (D35), saturating towards 100%
+  // so neglect hurts without spiralling forever (Standard mode is soft pressure, D16).
+  if (r.upkeepDeferred > 0) s.techDebt += r.upkeepDeferred * T.deferredDebtPerDay * Math.max(0, 1 - s.techDebt) * dt;
 
   // projects (project work competes with ticket work)
   if (s.activeProject) {
@@ -318,8 +353,10 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
       st.done = true;
       s.activeProject = null;
       s.automation += p.automation;
-      if (p.id === 'kb') s.techDebt = Math.max(0, s.techDebt - 0.05);
-      if (p.id === 'scripts') s.techDebt += 0.04;
+      const e = p.effects;
+      if (e.techDebtNow) s.techDebt = Math.max(0, s.techDebt + e.techDebtNow);
+      if (e.appsNow) s.apps *= e.appsNow;
+      if (e.csatNow) applyEffects(s, { csat: e.csatNow });
       chat(s, 'IT', `Project complete: ${p.name}.`, 'it');
       out.push({ type: 'project', id: p.id });
     }
@@ -338,6 +375,12 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
 
   s.focus = Math.min(T.focusMax, s.focus + T.focusRegenPerDay * dt);
 
+  for (const c of s.contractors.filter((x) => s.day >= x.until)) {
+    chat(s, 'IT', CONTRACT_LINES.end.replace('{name}', c.name), 'system');
+    out.push({ type: 'contractEnd', name: c.name });
+  }
+  s.contractors = s.contractors.filter((x) => s.day < x.until);
+
   // money
   s.budget += (r.incomePerDay - r.expensePerDay) * dt;
   if (s.budget < 0) setConfidence(s, s.confidence - 0.4 * dt);
@@ -347,6 +390,21 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
   // crisis cards
   if (s.card) {
     if (opts.offline || s.day >= s.card.deadline) resolveCard(s, null, true, out);
+  } else if (r.securityActive && random(s) < r.incidentPerDay * dt) {
+    // Security incidents (D37): which one is weighted by your controls.
+    const eligible = SECURITY_CARDS.filter((c) => (r.incidentWeights[c.id] ?? 0) > 0 && (s.cardCooldowns[c.id] ?? 0) <= s.day);
+    const total = eligible.reduce((a, c) => a + r.incidentWeights[c.id], 0);
+    let x = random(s) * total;
+    for (const c of eligible) {
+      x -= r.incidentWeights[c.id];
+      if (x <= 0) {
+        s.security.incidents++;
+        s.card = { id: c.id, deadline: s.day + CARD_WAIT_DAYS };
+        out.push({ type: 'card', id: c.id }, { type: 'incident', id: c.id });
+        if (opts.offline) resolveCard(s, null, true, out);
+        break;
+      }
+    }
   } else if (s.day > 12 && random(s) < dt / 18) {
     const eligible = CARDS.filter(
       (c) => (c.minDay ?? 0) <= s.day && (c.minHeadcount ?? 0) <= s.company.headcount && (s.cardCooldowns[c.id] ?? 0) <= s.day,
@@ -367,6 +425,16 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
   // quarterly business review (GDD §9)
   if (!s.qbr.pending && s.day >= s.qbr.next) {
     const t = s.qbr.targets;
+    // Use it or lose it (D36): Finance takes back what you didn't spend.
+    const swept = r.overCap;
+    if (swept > 0) {
+      s.budget -= swept;
+      s.fiscal.sweptTotal += swept;
+      chat(s, 'Finance', FINANCE.swept.replace('{amount}', `$${Math.round(swept).toLocaleString('en-US')}`), 'board');
+      out.push({ type: 'swept', amount: swept });
+    }
+    const met: QbrResult['met'] = { sla: s.kpi.sla >= t.sla, uptime: s.kpi.uptime >= t.uptime, csat: s.kpi.csat >= t.csat, budget: s.budget >= 0 };
+    if (s.flags.secAct) met.security = s.security.majorThisQuarter === 0;
     s.qbr.pending = {
       day: s.day,
       quarter: Math.round(s.qbr.next / TIME.daysPerQuarter),
@@ -374,17 +442,34 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
       uptime: s.kpi.uptime,
       csat: s.kpi.csat,
       budget: s.budget,
-      met: { sla: s.kpi.sla >= t.sla, uptime: s.kpi.uptime >= t.uptime, csat: s.kpi.csat >= t.csat, budget: s.budget >= 0 },
+      met,
+      incidents: s.flags.secAct ? s.security.majorThisQuarter : undefined,
+      swept: swept > 0 ? swept : undefined,
       targets: { ...t },
       deadline: s.day + QBR_WAIT_DAYS,
     };
+    s.security.majorThisQuarter = 0;
     out.push({ type: 'qbr' });
     if (opts.offline) resolveQbr(s, 'honest', out);
   } else if (s.qbr.pending && s.day >= s.qbr.pending.deadline) {
     resolveQbr(s, 'honest', out);
   }
 
+  // Use it or lose it: Finance warns once per quarter.
+  if (s.flags.t_welcome && r.daysToQuarterEnd <= T.sweepWarnDays && r.overCap > 0 && s.fiscal.warnedFor !== s.qbr.next && !s.qbr.pending) {
+    s.fiscal.warnedFor = s.qbr.next;
+    chat(s, 'Finance', FINANCE.warn.replace('{days}', String(Math.ceil(r.daysToQuarterEnd))).replace('{cap}', `$${Math.round(r.carryoverCap).toLocaleString('en-US')}`), 'board');
+  }
+
+  // The security act (D37): fame makes you a target.
+  if (!s.flags.secAct && s.company.headcount >= T.securityActHeadcount) {
+    s.flags.secAct = true;
+    chat(s, 'CEO', CEO.securityAct, 'ceo');
+    out.push({ type: 'milestone' });
+  }
+
   tutorial(s, r);
+  goals(s, r, out);
 
   if (!s.flags.seriesA && s.company.headcount >= T.milestoneHeadcount) {
     s.flags.seriesA = true;
@@ -410,4 +495,18 @@ function tutorial(s: GameState, r: Rates): void {
   if (!f.t_proj && s.day > 15 && s.budget >= 1000) say('t_proj', CEO.projectHint);
   if (!f.t_qbr && s.day >= s.qbr.next - 10) say('t_qbr', CEO.qbrSoon);
   if (!f.t_hot && r.infraUtil > 0.85) say('t_hot', CEO.serverHot);
+  if (!f.t_complex && r.upkeepShare > 0.3) say('t_complex', CEO.complexity.replace('{share}', `${Math.round(r.upkeepShare * 100)}%`));
+}
+
+/** Goals (latching): each pays a little board confidence and gets a word from the CEO. */
+function goals(s: GameState, r: Rates, out: SimEvent[]): void {
+  if (!s.flags.t_welcome) return;
+  for (const g of GOALS) {
+    const key = `g_${g.id}`;
+    if (s.flags[key] || !goalAvailable(g, s) || !goalDone(g, s, r)) continue;
+    s.flags[key] = true;
+    if (g.reward) setConfidence(s, s.confidence + g.reward);
+    if (g.praise) chat(s, 'CEO', g.praise, 'ceo');
+    out.push({ type: 'goal', id: g.id });
+  }
 }

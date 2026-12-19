@@ -15,7 +15,8 @@ export function CardModal({ ctx }: { ctx: Ctx }) {
   const card = CARD[s.card.id];
   const left = Math.max(0, s.card.deadline - s.day);
   return (
-    <div class="card-modal" role="dialog" aria-label={card.title}>
+    <div class={`card-modal ${card.security ? 'security' : ''}`} role="dialog" aria-label={card.title}>
+      {card.security && <div class="incident-tag">Security incident</div>}
       <div class="card-from">From: {card.from}</div>
       <h2>{card.title}</h2>
       <p>{card.body}</p>
@@ -58,6 +59,7 @@ export function QbrModal({ ctx }: { ctx: Ctx }) {
     ['User satisfaction', q.csat.toFixed(0), `≥ ${q.targets.csat}`, q.met.csat],
     ['IT budget', money(q.budget), '≥ $0', q.met.budget],
   ];
+  if (q.met.security !== undefined) rows.push(['Major security incidents', String(q.incidents ?? 0), '0', q.met.security]);
   const choose = (choice: 'honest' | 'spin') => {
     ctx.sfx.cash();
     ctx.game.command({ type: 'chooseQbr', choice });
@@ -90,6 +92,11 @@ export function QbrModal({ ctx }: { ctx: Ctx }) {
             ))}
           </tbody>
         </table>
+        {q.swept !== undefined && (
+          <p class="small bad">
+            Use it or lose it: Finance swept {money(q.swept)} of unspent budget back before the meeting. The budget above is what's left.
+          </p>
+        )}
         <p class="small muted">
           Targets you hit go up next quarter. Board confidence sets next quarter's budget multiplier (now ×{ctx.game.state.confidenceMult.toFixed(2)}).
         </p>
@@ -123,7 +130,8 @@ export function WelcomeModal({ ctx, onStart }: { ctx: Ctx; onStart: () => void }
           </li>
           <li>Keep tickets moving. Click the <b class="alert-text">!</b> bubbles over users to fix things yourself; hire help as you grow.</li>
           <li>Good IT grows the company, and a growing company means more users, more tickets and a hotter server.</li>
-          <li>Every quarter the board reviews your numbers. Confidence sets your budget.</li>
+          <li>Every quarter the board reviews your numbers. Confidence sets your budget, and Finance takes back what you don't spend.</li>
+          <li>Stuck? The bar at the top names your biggest problem; <b>Goals</b> (right) say where you're headed. Click any KPI to see why it moves.</li>
           <li>Goal for this slice: help {TIER1.name} reach <b>{TIER1.milestoneHeadcount} employees</b> (Series A).</li>
         </ul>
         <div class="modes">

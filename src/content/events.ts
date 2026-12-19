@@ -1,3 +1,5 @@
+import type { SecurityControl } from './projects';
+
 /**
  * Crisis cards (GDD §8). Present: a card waits ~45 s, then auto-picks the default.
  * Away/offline: the default resolves immediately, and preparedness decides the outcome.
@@ -11,6 +13,10 @@ export interface Effects {
   confidence?: number;
   /** Start an outage lasting this many days. */
   outage?: number;
+  /** Apps and systems added (or retired, if negative). */
+  apps?: number;
+  /** Team burnout change. */
+  burnout?: number;
   flag?: string;
 }
 
@@ -37,6 +43,18 @@ export interface Card {
   weight: number;
   minDay?: number;
   minHeadcount?: number;
+  /**
+   * Security incidents (D37) are not drawn like other cards: they arrive through the
+   * incident hazard, weighted by these numbers. Each active control multiplies the weight.
+   */
+  security?: {
+    weight: number;
+    cut: Partial<Record<SecurityControl, number>>;
+    /** Weight scales with apps ÷ 30 (every connected app is a door). */
+    perApp?: boolean;
+    /** Weight scales with skipped upkeep (unpatched systems). */
+    patchLag?: boolean;
+  };
   options: CardOption[];
 }
 
@@ -77,9 +95,9 @@ export const CARDS: Card[] = [
     weight: 2,
     minDay: 30,
     options: [
-      { id: 'audit', label: 'Audit and consolidate', hint: '+4 tickets · budget +$1,200 later · tech debt −0.03', effects: { backlog: 4, budget: 1200, techDebt: -0.03 }, result: 'Down to 6 subscriptions. Marketing is furious about the vibes.' },
-      { id: 'ignore', label: 'Not your problem (yet)', hint: 'Tech debt +0.05', isDefault: true, effects: { techDebt: 0.05 }, result: 'By next quarter it is 19 subscriptions.' },
-      { id: 'approve', label: 'Approve it all retroactively', hint: 'CSAT +3 · tech debt +0.08 · integrity −1', effects: { csat: 3, techDebt: 0.08, integrity: -1 }, result: 'Marketing loves you. Future-you does not.' },
+      { id: 'audit', label: 'Audit and consolidate', hint: '+4 tickets · budget +$1,200 · tech debt −0.03 · 3 fewer apps', effects: { backlog: 4, budget: 1200, techDebt: -0.03, apps: -3 }, result: 'Down to 6 subscriptions. Marketing is furious about the vibes.' },
+      { id: 'ignore', label: 'Not your problem (yet)', hint: 'Tech debt +0.05 · 3 more apps', isDefault: true, effects: { techDebt: 0.05, apps: 3 }, result: 'By next quarter it is 19 subscriptions.' },
+      { id: 'approve', label: 'Approve it all retroactively', hint: 'CSAT +3 · tech debt +0.08 · integrity −1 · 6 more apps', effects: { csat: 3, techDebt: 0.08, integrity: -1, apps: 6 }, result: 'Marketing loves you. Future-you does not.' },
     ],
   },
   {
@@ -108,7 +126,7 @@ export const CARDS: Card[] = [
     weight: 2,
     minDay: 15,
     options: [
-      { id: 'training', label: 'Run phishing awareness training', hint: '−$800 · CSAT −1 · flags future phishing', effects: { budget: -800, csat: -1, flag: 'phish_training' }, result: 'Everyone sits through 40 minutes of slides. Two people still click the test link.' },
+      { id: 'training', label: 'Run phishing awareness training', hint: '−$800 · CSAT −1 · a security control: fewer phishing incidents', effects: { budget: -800, csat: -1, flag: 'phish_training' }, result: 'Everyone sits through 40 minutes of slides. Two people still click the test link.' },
       { id: 'warn', label: 'Send a company-wide warning', hint: '+5 tickets ("is THIS email real?")', effects: { backlog: 5 }, result: 'You receive 5 tickets asking if your warning email is a phishing email. Fair.' },
       {
         id: 'ignore', label: 'Ignore it, everyone knows', hint: '70%: nothing · 30%: someone buys the cards', isDefault: true, effects: {}, result: 'Nobody falls for it. This time.',
@@ -159,4 +177,78 @@ export const CARDS: Card[] = [
   },
 ];
 
-export const CARD = Object.fromEntries(CARDS.map((c) => [c.id, c])) as Record<string, Card>;
+/** Security incidents (D37): the second act, from ~30 employees. Sources are in each card's `teaches`. */
+export const SECURITY_CARDS: Card[] = [
+  {
+    id: 'account_takeover',
+    title: 'Impossible travel',
+    from: 'Sign-in alerts',
+    body: 'Priya in Finance signed in from Lagos at 09:02 and from Leeds at 09:04. She is in Leeds. Yesterday she opened a "shared invoice" that asked for her password. Twice.',
+    teaches: 'Credential theft is the top way in (Verizon DBIR 2025: credential abuse leads the human-element breaches). MFA stops almost all of it: Microsoft Research (2023) measured 99.2% fewer compromises.',
+    weight: 0,
+    security: { weight: 1, cut: { mfa: 0.1, sso: 0.8, training: 0.7 } },
+    options: [
+      { id: 'contain', label: 'Lock the account, reset it, check the mailbox rules', hint: '−$1,500 (forensics) · +8 tickets', effects: { budget: -1500, backlog: 8 }, result: 'Found a forwarding rule sending every invoice to "acc0unts@". Deleted. Priya is mortified; it was a very convincing invoice.' },
+      { id: 'reset_all', label: 'Force a password reset for everyone', hint: '+15 tickets · CSAT −4', effects: { backlog: 15, csat: -4 }, result: 'Everyone resets. Half of them pick last year\'s password with a 2 on the end.' },
+      {
+        id: 'ignore', label: 'It\'s probably the VPN', hint: '50%: it was the VPN · 50%: invoice fraud (−$5,000, board −6)', isDefault: true, effects: {}, result: 'It was the VPN. This time.',
+        risk: { p: 0.5, effects: { budget: -5000, confidence: -6, csat: -3 }, result: 'It was not the VPN. A supplier was paid $5,000 into a new bank account after a very polite email from "Priya".' },
+      },
+    ],
+  },
+  {
+    id: 'ransomware',
+    title: 'Everything is .pivotlocked',
+    from: 'The file server',
+    body: 'Every file on the share now ends in .pivotlocked. Each folder has a README with a Bitcoin address and, weirdly, a link to a customer support chat.',
+    teaches: 'Ransomware shows up in 88% of small-business breaches (Verizon DBIR 2025). Tested backups decide how it ends: about half of victims restore from backups, about half pay (Sophos, State of Ransomware 2025).',
+    weight: 0,
+    minHeadcount: 35,
+    security: { weight: 0.6, cut: { patching: 0.6, mfa: 0.7, training: 0.6 } },
+    options: [
+      { id: 'restore', label: 'Restore from backups', hint: 'Needs: tested backups · 1-day outage · +10 tickets', requires: { project: 'backups' }, effects: { outage: 1, backlog: 10 }, result: 'Wiped, restored, back by tomorrow. The backups everyone teased you for testing just paid for themselves.' },
+      {
+        id: 'pay', label: 'Pay the ransom', hint: '−$12,000 · integrity −3 · board −4 · 70%: 1-day outage · 30%: the key doesn\'t work', requires: { budget: 12000 },
+        effects: { budget: -12000, integrity: -3, confidence: -4, outage: 1 }, result: 'The decryptor works, slowly. The attackers ask you to rate your experience.',
+        risk: { p: 0.3, effects: { budget: -12000, integrity: -3, confidence: -10, outage: 4 }, result: 'You paid. The decryptor crashes at 61%. You rebuild anyway.' },
+      },
+      { id: 'rebuild', label: 'Rebuild everything from scratch', hint: '4-day outage · +15 tickets · board −10 · tech debt −0.05 (clean slate)', isDefault: true, effects: { outage: 4, backlog: 15, confidence: -10, techDebt: -0.05 }, result: 'Four days of reinstalling everything. Sales, hiring and the printer all stop. Only the printer seems relieved.' },
+    ],
+  },
+  {
+    id: 'vendor_breach',
+    title: 'We take your security very seriously',
+    from: 'A vendor you forgot you had',
+    body: '"QuickSurveyly" emails to say an "unauthorised party" accessed customer data. You don\'t remember buying QuickSurveyly. Marketing does. Marketing connected it to the CRM.',
+    teaches: 'Third-party risk: every connected app is a door. Third-party involvement in breaches doubled to 30% (Verizon DBIR 2025). Fewer apps, and SSO to cut access in one place, shrink it.',
+    weight: 0,
+    security: { weight: 1, cut: { sso: 0.5 }, perApp: true },
+    options: [
+      { id: 'rotate', label: 'Revoke its access, rotate keys, audit integrations', hint: '−$400 · +8 tickets · 2 fewer apps', effects: { budget: -400, backlog: 8, apps: -2 }, result: 'Revoked. While you were in there you found two more integrations nobody uses. Gone.' },
+      { id: 'disclose', label: 'Tell affected customers, properly', hint: 'Board −3 · integrity +2', effects: { confidence: -3, integrity: 2 }, result: 'The board winces at the word "disclose". Customers appreciate hearing it from you, not the news.' },
+      {
+        id: 'wait', label: 'Wait for their next email', hint: 'Tech debt +0.03 · 30%: it gets worse (board −8)', isDefault: true, effects: { techDebt: 0.03 }, result: 'Their next email says "no further action needed". You choose to believe it.',
+        risk: { p: 0.3, effects: { techDebt: 0.03, confidence: -8 }, result: 'The breach included API keys to your CRM. A journalist calls the CEO. The CEO calls you.' },
+      },
+    ],
+  },
+  {
+    id: 'exploit',
+    title: 'Critical CVE, exploited in the wild',
+    from: 'Security mailing list',
+    body: 'The VPN box has a 9.8 vulnerability and proof-of-concept code is on GitHub. Someone in Ops says the VPN "hasn\'t been updated since the person who set it up left".',
+    teaches: 'Patch latency: attackers exploit edge-device vulnerabilities within days of disclosure. Skipped maintenance is how they get in. Patch management is boring, and it is the job.',
+    weight: 0,
+    security: { weight: 1, cut: { patching: 0.15 }, patchLag: true },
+    options: [
+      { id: 'patched', label: 'Already patched (patch management)', hint: 'Nothing happens. That\'s the point.', requires: { project: 'patching' }, effects: {}, result: 'Patch management caught it on day one. Nobody notices. That\'s the job.' },
+      { id: 'tonight', label: 'Emergency patch tonight', hint: 'Short outage · team burnout +10', effects: { outage: 0.3, burnout: 10 }, result: 'Patched by 1 am. Two people now hate maintenance windows, and they are right.' },
+      {
+        id: 'window', label: 'Wait for Sunday\'s maintenance window', hint: '45%: someone gets in first (2-day outage, board −8)', isDefault: true, effects: {}, result: 'Patched on Sunday. Nobody got in. You will never know how close it was.',
+        risk: { p: 0.45, effects: { outage: 2, confidence: -8, techDebt: 0.03 }, result: 'Someone got in on Thursday. You found out on Saturday, from them.' },
+      },
+    ],
+  },
+];
+
+export const CARD = Object.fromEntries([...CARDS, ...SECURITY_CARDS].map((c) => [c.id, c])) as Record<string, Card>;

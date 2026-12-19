@@ -5,7 +5,8 @@ import type { PickInfo } from '../scene/scene';
 import type { SimEvent } from '../sim/step';
 import type { WorldView } from '../world/view';
 import { CardModal, MilestoneModal, OfflineModal, QbrModal, SettingsModal, WelcomeModal } from './modals';
-import { Chat, Inspector, LeftPanel, RoleTag, TopBar } from './panels';
+import { AdvisorBar, Chat, GoalsPanel, Inspector, LeftPanel, RoleTag, TopBar } from './panels';
+import { GOALS } from '../sim/goals';
 
 export interface Ctx {
   game: Game;
@@ -14,6 +15,8 @@ export interface Ctx {
   refresh: () => void;
   /** Pan the camera to a slot and open it in the inspector. */
   showSlot: (slotId: string) => void;
+  /** Scroll the left panel to a project and flash it. */
+  showProject: (id: string) => void;
 }
 
 interface Toast {
@@ -42,7 +45,16 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
     view.focusOn(slot.x / 16, slot.y / 16);
     setSelected({ kind: 'slot', name: slot.label, ref: slot.id });
   };
-  const ctx: Ctx = { game, view, sfx, refresh, showSlot };
+  const showProject = (id: string) => {
+    const el = document.getElementById(`proj-${id}`);
+    if (!el) return;
+    sfx.click();
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.toggle('flash', false);
+    void el.offsetWidth; // restart the animation
+    el.classList.toggle('flash', true);
+  };
+  const ctx: Ctx = { game, view, sfx, refresh, showSlot, showProject };
   const [hover, setHover] = useState<PickInfo | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [floaters, setFloaters] = useState<Floater[]>([]);
@@ -154,6 +166,25 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
           case 'milestone':
             sfx.milestone();
             break;
+          case 'goal':
+            sfx.milestone();
+            toast(`Goal done: ${GOALS.find((g) => g.id === e.id)?.text ?? e.id}`, 'good');
+            break;
+          case 'incident':
+            sfx.outage();
+            toast('Security incident!', 'bad');
+            break;
+          case 'swept':
+            sfx.error();
+            toast(`Finance swept $${Math.round(e.amount).toLocaleString('en-US')} of unspent budget.`, 'bad');
+            break;
+          case 'contractor':
+            sfx.hire();
+            toast(`${e.name} is on the queue for 30 days.`, 'good');
+            break;
+          case 'contractEnd':
+            toast(`${e.name}'s contract ended.`, 'info');
+            break;
           case 'cardResolved':
             if (e.auto) toast('A decision was made for you (default option).', 'info');
             break;
@@ -205,9 +236,10 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
   return (
     <>
       <TopBar ctx={ctx} onSettings={() => setSettings(true)} />
+      {welcomed && <AdvisorBar ctx={ctx} />}
       <LeftPanel ctx={ctx} />
       <div class="right-col">
-        {selected && <Inspector ctx={ctx} info={selected} onClose={() => setSelected(null)} />}
+        {selected ? <Inspector ctx={ctx} info={selected} onClose={() => setSelected(null)} /> : <GoalsPanel ctx={ctx} />}
         <Chat ctx={ctx} />
       </div>
       {hover && !selected && (

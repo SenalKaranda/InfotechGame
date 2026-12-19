@@ -32,6 +32,8 @@ Then open the URL Vite prints (usually http://localhost:5173).
 | Mouse wheel, or + / − | Zoom |
 | Click a `!` bubble over someone | Fix their ticket yourself (costs 1 focus) |
 | Click a dashed slot or a prop | Inspect it / buy furniture and hardware |
+| Click a KPI in the top bar (SLA, CSAT…) | See what it's made of and where it's heading |
+| The bar under the KPIs | Your biggest problem right now; its button takes you to the fix |
 | Space | Pause / resume |
 | 1 / 2 / 3 | Game speed |
 | F3 | Performance overlay |

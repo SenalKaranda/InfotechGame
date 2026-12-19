@@ -2,13 +2,20 @@ import { TIER1, TIER1_SLOTS, TIME } from '../content/company';
 import { PROJECTS } from '../content/projects';
 
 /** The whole game is one JSON-safe object (TECH §4): no classes, maps or functions. */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export type Mode = 'standard' | 'challenge' | 'hardcore';
 
 export interface Tech {
   id: number;
   name: string;
+}
+
+/** Remote contractor: capacity without a desk, at a premium, for a fixed term. */
+export interface Contractor {
+  id: number;
+  name: string;
+  until: number;
 }
 
 export interface ChatMsg {
@@ -30,7 +37,12 @@ export interface QbrResult {
   uptime: number;
   csat: number;
   budget: number;
-  met: { sla: boolean; uptime: boolean; csat: boolean; budget: boolean };
+  /** `security` only exists once the security act has started (D37). */
+  met: { sla: boolean; uptime: boolean; csat: boolean; budget: boolean; security?: boolean };
+  /** Major security incidents this quarter. */
+  incidents?: number;
+  /** Unspent budget Finance took back at quarter end (D36). */
+  swept?: number;
   targets: { sla: number; uptime: number; csat: number };
   choice?: 'honest' | 'spin';
   comment?: string;
@@ -61,6 +73,12 @@ export interface GameState {
   kpi: { sla: number; csat: number; csatBonus: number; uptime: number };
   techs: Tech[];
   nextTechId: number;
+  contractors: Contractor[];
+  nextContractorId: number;
+  /** Apps and systems the company runs (D35). */
+  apps: number;
+  security: { incidents: number; majorThisQuarter: number };
+  fiscal: { warnedFor: number; sweptTotal: number };
   burnout: number;
   focus: number;
   slots: Record<string, string | null>;
@@ -104,6 +122,11 @@ export function newGame(seed = (Date.now() % 2147483647) | 0, mode: Mode = 'stan
     kpi: { sla: 0.9, csat: 55, csatBonus: 0, uptime: 0.995 },
     techs: [],
     nextTechId: 1,
+    contractors: [],
+    nextContractorId: 1,
+    apps: TIER1.appsStart,
+    security: { incidents: 0, majorThisQuarter: 0 },
+    fiscal: { warnedFor: -1, sweptTotal: 0 },
     burnout: 10,
     focus: TIER1.focusMax,
     slots,

@@ -40,6 +40,11 @@ await shot('01-welcome');
 await page.click('.welcome .btn.primary');
 await page.waitForSelector('.welcome', { state: 'detached' });
 check('Start closes the welcome modal', true);
+await page.waitForTimeout(400);
+const goal0 = await page.locator('.goals li.current').textContent().catch(() => '');
+check('goals panel starts at "Put a desk in the IT area"', /Put a desk/.test(goal0 ?? ''), goal0 ?? 'no goals panel');
+const adv0 = (await page.locator('.advisor').textContent().catch(() => '')) ?? '';
+check('the advisor agrees with the goals on a fresh start (one voice)', /Put a desk/.test(adv0), adv0);
 
 // Click the empty IT desk slot in the 3D view: exercises the GPU id pass end to end.
 const pt = await page.evaluate(() => {
@@ -81,6 +86,13 @@ const t2 = (await page.locator('.inspector h3').count()) ? await page.locator('.
 check('"Show me" opens the next empty IT desk slot', /IT desk 2/.test(t2), t2 || 'no inspector');
 await shot('02b-show-me');
 
+// Close the inspector: the goals panel comes back, two goals further on.
+await page.keyboard.press('Escape');
+await page.waitForTimeout(500);
+const goal2 = await page.locator('.goals li.current').textContent().catch(() => '');
+const goalsHead = await page.locator('.goals h3').textContent().catch(() => '');
+check('desk + hire tick off two goals; the next one is a project', /automation project/.test(goal2 ?? '') && /2\/\d+ done/.test(goalsHead ?? ''), `${goalsHead} | ${goal2}`);
+
 // Run the clock at 3x for a while.
 await page.click('.speed button:nth-child(4)');
 await page.waitForTimeout(6000);
@@ -119,6 +131,62 @@ await page.locator('.qbr .card-option.default').click();
 await page.waitForTimeout(250);
 s = await state();
 check('QBR resolves and lands in history', s.qbr.pending === null && s.qbr.history.length === 1);
+
+// KPI chips explain themselves: click opens "why", clicking elsewhere closes it.
+await page.evaluate(() => window.__game.command({ type: 'setSpeed', speed: 0 }));
+await page.locator('[data-kpi="sla"]').click();
+await page.waitForTimeout(250);
+const slaText = await page.locator('.kpi-detail').textContent().catch(() => '');
+check('SLA chip opens a breakdown with where it is heading', /heading to/i.test(slaText ?? '') && /Tickets out/.test(slaText ?? ''));
+await page.locator('[data-kpi="csat"]').click();
+await page.waitForTimeout(250);
+const csatText = await page.locator('.kpi-detail').textContent().catch(() => '');
+check('CSAT chip lists what CSAT is made of', /Service level \(SLA\)/.test(csatText ?? '') && /Baseline/.test(csatText ?? ''));
+await shot('05b-csat-detail');
+await page.mouse.click(720, 560);
+await page.waitForTimeout(250);
+check('clicking elsewhere closes the breakdown', (await page.locator('.kpi-detail').count()) === 0);
+await page.keyboard.press('Escape');
+
+// The advisor's buttons go somewhere real. Hot servers → the server closet.
+const saved = await page.evaluate(() => {
+  const s = window.__game.state;
+  const keep = { headcount: s.company.headcount, backlog: s.backlog };
+  s.company.headcount = 28;
+  s.backlog = 0;
+  window.__game.command({ type: 'setSpeed', speed: 0 });
+  return keep;
+});
+await page.waitForTimeout(450);
+const adv1 = await page.locator('.advisor').textContent().catch(() => '');
+await page.locator('.advisor .btn').click().catch(() => {});
+await page.waitForTimeout(600);
+const rackTitle = (await page.locator('.inspector h3').count()) ? await page.locator('.inspector h3').textContent() : '';
+check('advisor: hot servers → its button opens a rack slot', /Servers at/.test(adv1 ?? '') && /rack slot/i.test(rackTitle ?? ''), `${adv1} → ${rackTitle}`);
+await page.keyboard.press('Escape');
+
+// Security act with no controls → the advisor points at a project, and its button finds it.
+await page.evaluate(() => {
+  const s = window.__game.state;
+  s.slots.rack_1 = 'proper_rack';
+  s.company.headcount = 31;
+  s.flags.secAct = true;
+  window.__game.command({ type: 'setSpeed', speed: 0 });
+});
+await page.waitForTimeout(450);
+const adv2 = await page.locator('.advisor').textContent().catch(() => '');
+await page.locator('.advisor .btn').click().catch(() => {});
+await page.waitForTimeout(400);
+const flashed = await page.locator('#proj-mfa.flash').count();
+check('advisor: weak security → its button finds the MFA project', /Security/.test(adv2 ?? '') && flashed === 1, adv2 ?? '');
+await shot('05c-security');
+await page.evaluate((keep) => {
+  const s = window.__game.state;
+  s.company.headcount = keep.headcount;
+  s.backlog = keep.backlog;
+  s.slots.rack_1 = null;
+  delete s.flags.secAct;
+}, saved);
 
 // Settings: pixel scale persists.
 await page.click('.icon-btn[title="Settings"]');

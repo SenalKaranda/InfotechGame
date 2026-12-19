@@ -121,6 +121,21 @@ SLA%          = 1 / (1 + (W / slaTarget)²)       (W = target → 50%) (tune)
 utilization ρ = λ / μ
 ```
 
+**Upkeep (D35):** tickets aren't the only work. The company runs apps and systems
+(~0.6 new ones per hire; Okta's 2025 data puts companies under 2,000 people at ~71 apps
+on average), and keeping them running costs team time every day:
+
+```
+upkeep        = (apps − 5)² / 80 × (1 + techDebt) × projectMods      (tickets-per-day units)
+time order    = project work first, then upkeep (≤ 60% of what's left), then tickets
+skipped       = upkeep beyond the cap → tech debt (saturating) and unpatched systems (§5.4)
+load ρ        = (tickets + upkeep) / time after project work
+```
+
+Quadratic because every new system has to work with the others: a model, not a sourced
+figure. This is what makes a growing company harder to run, not just bigger, and it is
+what the upkeep-cutting projects (patch management, SSO, SaaS consolidation) are for.
+
 **Throughput anchor:** a generic tech resolves **~5 tickets/day** *(tune)* across all
 work. At 1.5 tickets/user/month that gives about 1 tech per ~100 users before
 automation, the same order as commonly cited service desk ratios (~1:70). The ratio
@@ -142,13 +157,21 @@ is intended.
 
 ### 5.4 Security
 
-- **Posture** (0–100) is a weighted sum of controls: patching cadence, MFA, EDR,
-  backups (none → untested → tested → immutable/offline), awareness training,
-  SIEM, SOC.
-- **Threat** grows with company size and fame.
-- Incident chance/day = `threat × (1 − posture/100) × (1 + techDebt)`.
-- Incidents are crisis cards (§8). **Backup tier decides the ransomware outcome.**
-  That is the authentic lesson, delivered as a punchline.
+*Built in tier 1 (D37); EDR, SIEM and SOC arrive with later tiers.*
+
+- The **security act** starts at 30 employees: the company is now a target.
+- Each incident card carries a threat weight; each control you have multiplies it
+  down (MFA cuts account takeovers to 10%; patching cuts exploits to 15%; SSO halves
+  vendor breaches; vendor-breach weight grows with your app count; exploit weight grows
+  with skipped upkeep).
+- Incident chance/day = `base × (headcount / 40) × Σ weights × (1 + techDebt)`.
+- **Posture** (0–100) = how much your controls cut that rate, versus no controls. It's
+  an honest number: posture 70 means 70% fewer incidents.
+- Incidents are crisis cards (§8). **Tested backups decide the ransomware outcome**
+  (a one-day restore vs a ransom or a multi-day rebuild). That is the authentic lesson,
+  delivered as a punchline.
+- The board counts **major** incidents (a day or more of outage, or a confidence hit) at
+  each QBR.
 
 ### 5.5 Tech debt (0–∞, displayed as %)
 
@@ -198,9 +221,12 @@ is intended.
   - **QBR spin:** before results post, you can present honestly or spin the numbers.
     Spin gives confidence now but costs **Integrity** (§10) and raises the bar for
     later quarters.
-  - **"Use it or lose it"** *(M5+)*: unspent budget gets partly clawed back at
-    quarter end. Wasteful December purchases are encouraged by the system and mocked
-    by the writing.
+  - **"Use it or lose it"** *(tier 1, D36)*: at quarter end Finance sweeps any budget
+    above max($6k, 20 days of budgeted income). Wasteful last-minute purchases are
+    encouraged by the system and mocked by the writing. Real-world anchor: Liebman &
+    Mahoney (AER 2017).
+  - **Contractors** convert money into capacity without desks: +4 tickets/day for
+    $400/day (~1.8× a tech), 30-day terms, two at a time.
 
 ### 5.8 Automation arc (D12)
 
@@ -215,6 +241,11 @@ adds to the **Automation Level (0–100%)**.
 | 2 | Self-Service Password Reset | 1 | −80% password tickets |
 | 3 | Scripting toolkit | 1 | +20% throughput all teams, tech debt +small |
 | 4 | Standard laptop image | 1 | −40% onboarding/hardware effort |
+| 4a | MFA for everyone | 1 | Account takeovers −90%; password tickets +10%; CSAT −2 for a while |
+| 4b | Tested backups (3-2-1) | 1 | Ransomware becomes a one-day restore |
+| 4c | Patch management | 1 | Upkeep −30%; exploits −85% |
+| 4d | Single sign-on | 1 | Upkeep −20%, password tickets −30%, vendor breaches halved |
+| 4e | SaaS consolidation | 1 | Apps −25% now, new apps 30% slower; CSAT −3 for a while |
 | 5 | Monitoring & alerting | 2 | Outages detected sooner: −40% MTTR, −hazard |
 | 6 | MDM & zero-touch provisioning | 2 | Onboarding tickets −80% |
 | 7 | Self-service portal & catalog | 2 | −30% how-to/access inflow |
@@ -349,8 +380,14 @@ The save format carries `mode` from day 1.
 
 ## 13. UI / UX (desktop browser ≥1280px, D23)
 
-- **Top bar:** budget (+rate), date, speed, KPI chips (SLA, uptime, posture, CSAT, board
-  confidence) with sparkline tooltips. Status uses icon + text, never colour alone.
+- **Top bar:** budget (+rate, + "over cap" near quarter end), date, speed, KPI chips
+  (SLA, uptime, CSAT, board, queue). Each chip shows its board goal and a heading arrow
+  (where the smoothed value is drifting); clicking one opens a breakdown of exactly what
+  it's made of (D38). Status colour is backed by the goal text, never colour alone.
+- **Advisor bar** (under the KPIs): the single biggest problem right now, with a button
+  that takes you to the fix (a slot, a project, hire, a contractor).
+- **Goals** (right column, when nothing is selected): the next three open goals with
+  progress. They latch and pay a little board confidence.
 - **Left panel:** teams and named leads (burnout bars, hire/fire).
 - **Right panel:** inspector for the selected room, slot or person.
 - **Bottom drawer:** projects (automation tree), career panel.
@@ -407,6 +444,11 @@ and a sad printer grind. Music (muzak / elevator jazz satire) comes later.
 | Password resets are 20–50% of help desk calls; ~$70 per reset | Vendor blogs citing Gartner/Forrester (Specops, JumpCloud, Okta). Primary reports not checked | Low–medium |
 | IT spend as % of revenue varies by company size | Avasant IT Spending & Staffing Benchmarks 2025/26; Forrester 2025 IT budget benchmarks (figures paywalled, not checked) | Low (number) |
 | Queue wait explodes near high utilization | Standard queueing theory (Little's law; M/M/1 behaviour) | High |
+| Expiring budgets cause year-end spending spikes (last week 4.9× average); IT rollover removes it | Liebman & Mahoney, "Do Expiring Budgets Lead to Wasteful Year-End Spending?", AER 2017 (NBER w19481) | High |
+| ~101 apps per company on average; ~71 below 2,000 employees, ~247 above | Okta Businesses at Work 2025 (size split from Okta Japan's press release) | Medium |
+| MFA cuts account compromise risk by 99.2% | Meyer et al., Microsoft Research 2023 (arXiv 2305.00945) | High |
+| Ransomware in 44% of breaches overall, 88% of SMB breaches; third-party involvement 30% | Verizon DBIR 2025 (and its SMB snapshot) | Medium–high |
+| ~54% of ransomware victims restore from backups; ~49% pay | Sophos, State of Ransomware 2025 | Medium |
 
 Links:
 - https://www.brighttalk.com/resource/core/447335/benchmarking-roundup---summary-of-2023-service-and-support-benchmarks-v3_954461.pdf
@@ -415,3 +457,9 @@ Links:
 - https://jumpcloud.com/blog/password-reset-cost
 - https://avasant.com/research/it-spending-staffing-study/
 - https://www.forrester.com/report/2025-it-and-digital-budget-benchmarks-north-america/RES184594
+- https://www.nber.org/papers/w19481
+- https://www.okta.com/newsroom/articles/businesses-at-work-2025/
+- https://www.okta.com/ja-jp/newsroom/press-releases/okta-releases-results-of-businesses-at-work-2025/
+- https://arxiv.org/abs/2305.00945
+- https://www.verizon.com/business/resources/infographics/2025-dbir-smb-snapshot.pdf
+- https://www.sophos.com/en-us/press/press-releases/2025/06/nearly-half-companies-opt-pay-ransom-sophos-report-finds

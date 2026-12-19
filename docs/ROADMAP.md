@@ -8,7 +8,7 @@ Claude sessions, not calendar time, and assume prompt playtest feedback.
 |---|------|-------|---------------|------|
 | **M0** | Plan | Interview, GDD, TECH, ROADMAP, decision log | Director signs off on docs | ✅ this session |
 | **M1** | Renderer spike | Voxel DSL + baker, instanced stacking renderer, ortho camera with free yaw/zoom/pan, pixel-size slider, depth-correct sorting, lighting, wall cutaway, GPU picking, perf overlay, office test scene | Office scene renders correctly at all yaws; stacks have no gaps at any zoom; picking is exact; 60 fps at 1080p on the director's machine | ✅ built; **60 fps unverified** (see below) |
-| **M2** | Core slice | Startup tier, one floor: ticket queue sim, personal fixes, hiring into desk slots, budget from growth, 3–4 automation projects, a few crisis cards, QBR, chat feed, save/load, SFX, puppets with ticket bubbles | A 20–30 min loop that's playable start to finish; director answers "is this fun?" with specifics | ✅ built; **awaiting playtest** |
+| **M2** | Core slice | Startup tier, one floor: ticket queue sim, personal fixes, hiring into desk slots, budget from growth, 3–4 automation projects, a few crisis cards, QBR, chat feed, save/load, SFX, puppets with ticket bubbles | A 20–30 min loop that's playable start to finish; director answers "is this fun?" with specifics | ✅ playtested once (mid-game slack, KPI confusion); session 2 fixes **awaiting playtest** |
 | **M3** | Startup tier complete | Infra/uptime + server closet slots, security basics, tech debt, named leads + traits, burnout/attrition, ~20 crisis cards, leaving-the-company flow, career capital screen, offline progress + "While you were out", tutorial via CEO chat | Tier 1 takes 1.5–2 h; a first-time player understands every KPI without the docs | 2–3 |
 | **M4** | Balance tooling | Headless balance bot, CI job, tuning dashboard (`?debug`), determinism tests | Bot reproduces tier-1 timing within ±15%; regressions fail CI | 1 |
 | **M5** | Tier 2: Scale-up | Helpdesk room, server room with heat, network closet, Desktop/Infra/Network teams, monitoring/MDM/portal projects, "use it or lose it" budgeting, ~15 new cards | Tier 2 hits 2–3 h by bot; the new systems are explained by play, not text walls | 3 |
@@ -59,6 +59,44 @@ real GPU. The 60 fps exit criterion needs the director's machine (press F3).
 5. **Camera vs panels:** at 3× the office could not fit between the side panels. With the
    2× default (D33) it fits from ~1440 px wide; at 1280 px the left edge sits under the
    left panel. "Show me" links pan to slots either way.
+
+## Session 2: the mid-game (playtest response)
+
+**Director's playtest:** reached Series A by ~20 min; lost interest at ~10–15 min;
+confused by KPIs ("why did that number move") and by what to do next. Frame rate not
+checked.
+
+**Built:** growth breeds complexity (D35), use it or lose it (D36), the security act
+(D37), contractors, five new projects (MFA, backups, patch management, SSO, SaaS
+consolidation), KPI chips with goal + heading + click-for-breakdown, a goals checklist
+and a bottleneck advisor (D38). Save format v2 with a migration from v1.
+
+**Measured (balance probe, `npm run balance`):**
+
+- A sensible player still reaches Series A at ~20.3 min (was 21.1). The pressure doesn't
+  lengthen the slice; it changes what you do in it.
+- Money from minute 9 to minute 18 hovers at $1–5k (was $13–28k and climbing): hiring,
+  security and upkeep projects now compete for the same dollars.
+- You need three techs by ~50 employees (was two all the way to 100+).
+- Ignoring security over 20 seeds (30 min each): 6.5 incidents vs 4.1, 1.4 major vs 0.8,
+  8.4 outage days vs 5.8, final board confidence 79 vs 93.
+- Every unit test (45) and browser check (smoke 27 + routing) passes. The new browser
+  checks cover goals, the advisor's buttons and the KPI breakdowns.
+
+**Known weaknesses (honest list):**
+
+1. **Past ~110 employees the department collapses** (upkeep outruns every tier-1 tool,
+   load 1.5–4×). That's after Series A, where the slice ends, but a player who keeps
+   going will watch it burn. Tier 1 needs a growth cap or a hand-off to tier 2 (Q6).
+2. **After Series A, money piles up again** and Finance sweeps it ($35–115k swept over 40
+   minutes in the probe). The sweep is doing its job, but there's little left to buy once
+   all nine projects are done.
+3. **Card density** after the security act is about one decision every ~1.6 min (Q5).
+4. **Idle play now collapses harder:** someone who never hires shrinks the company to 8
+   with CSAT at 0. It's still Standard's "struggle, can't lose", but it's bleak.
+5. The probe's "load" stays at 0.5–0.6 because its hiring rule reacts at 80%. It measures
+   the policy as much as the game. Real players under- or over-hire; the playtest is the
+   real measure.
 
 ## Biggest risks (ranked)
 

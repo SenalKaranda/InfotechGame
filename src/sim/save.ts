@@ -1,3 +1,5 @@
+import { TIER1 } from '../content/company';
+import { PROJECTS } from '../content/projects';
 import { SAVE_VERSION, type GameState } from './state';
 
 /** Versioned saves with ordered migrations (TECH §6). */
@@ -10,7 +12,22 @@ interface SaveFile {
 }
 
 /** migrations[n] upgrades a version-n state to version n+1. */
-const migrations: Record<number, (s: Record<string, unknown>) => Record<string, unknown>> = {};
+const migrations: Record<number, (s: Record<string, unknown>) => Record<string, unknown>> = {
+  // v2: complexity, use-it-or-lose-it, security, contractors (D35–D37), and new projects.
+  1: (st) => {
+    const headcount = (st.company as { headcount: number }).headcount;
+    const projects = st.projects as Record<string, { progress: number; done: boolean }>;
+    for (const p of PROJECTS) projects[p.id] ??= { progress: 0, done: false };
+    return {
+      ...st,
+      contractors: [],
+      nextContractorId: 1,
+      apps: TIER1.appsStart + TIER1.appsPerHire * Math.max(0, headcount - TIER1.startHeadcount),
+      security: { incidents: 0, majorThisQuarter: 0 },
+      fiscal: { warnedFor: -1, sweptTotal: 0 },
+    };
+  },
+};
 
 export function serialize(s: GameState, now = Date.now()): string {
   s.lastSavedAt = now;

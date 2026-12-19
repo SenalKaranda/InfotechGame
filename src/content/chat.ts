@@ -93,6 +93,21 @@ export const CEO = {
   qbrSoon: 'heads up: quarterly business review in ~10 days. the board looks at SLA, uptime and user satisfaction',
   serverHot: 'the server under your desk sounds like a jet engine. is that normal. that seems not normal',
   seriesA: 'WE CLOSED SERIES A!!! the board says IT "wasn\'t the reason we failed", which they meant as a compliment',
+  securityAct: 'we got written up in TechCrunch!!! also IT got 4 emails from "me" asking for gift cards. that wasn\'t me. we\'re a target now, I guess? check the Security panel',
+  complexity: 'every team has bought their own apps and now nothing talks to anything. that\'s an IT thing right? the Systems line in the queue panel says your team spends {share} of its time just keeping it all running',
+};
+
+/** Finance: the use-it-or-lose-it rule (D36). */
+export const FINANCE = {
+  warn: 'Quarter closes in {days} days. Anything over {cap} in the IT budget goes back to Finance. Just flagging.',
+  swept: 'Swept {amount} of unspent IT budget back to "general operations". If you didn\'t need it, you don\'t need it.',
+};
+
+export const CONTRACTOR_NAMES = ['Kai (MSP)', 'Bea (MSP)', 'Otto (MSP)', 'Rin (MSP)', 'Sol (MSP)', 'Vic (MSP)'];
+
+export const CONTRACT_LINES = {
+  start: '{name} is on the queue for 30 days, remotely. Bills by the hour. Every hour.',
+  end: '{name}\'s contract ended. They left a 40-page handover doc. Nobody will read it.',
 };
 
 export const BOARD = {
@@ -115,6 +130,9 @@ export const BOARD = {
   spin: [
     'Your slide titled "Momentum" was very well received. Nobody read the numbers.',
     'The board loved the word "synergy" on slide 4. It was the only word on slide 4.',
+  ],
+  security: [
+    'The board read about "the incident" in the press before they heard it from you. They would like to reverse that order.',
   ],
   honestMiss: [
     'You owned the misses. The board respects it, mostly. One member asked if honesty is scalable.',

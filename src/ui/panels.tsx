@@ -1,9 +1,12 @@
 import type { ComponentChildren } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 import { TIER1, TIER1_SLOTS } from '../content/company';
 import { SLOT_ITEMS, ITEM } from '../content/items';
-import { PROJECTS } from '../content/projects';
+import { PROJECT, PROJECTS, type SecurityControl } from '../content/projects';
+import { advise, type Advice, type AdviceAction } from '../sim/advisor';
+import { GOALS, openGoals } from '../sim/goals';
 import { calendar } from '../sim/state';
-import { canBuy, canHire, canStartProject } from '../sim/step';
+import { canBuy, canContract, canHire, canStartProject } from '../sim/step';
 import type { PersonRole, PickInfo } from '../scene/scene';
 import { money, num, pct, waitText } from './format';
 import type { Ctx } from './App';
@@ -38,7 +41,19 @@ function tone(good: boolean, warn: boolean): 'ok' | 'warn' | 'bad' {
   return good ? 'ok' : warn ? 'warn' : 'bad';
 }
 
+/** Where a smoothed KPI is drifting: the honest answer to "why did this number move?". */
+function heading(now: number, target: number, eps: number): '↗' | '↘' | '' {
+  return target - now > eps ? '↗' : now - target > eps ? '↘' : '';
+}
+
+function signed(v: number, digits = 0): string {
+  const r = Number(v.toFixed(digits));
+  return `${r < 0 ? '−' : '+'}${Math.abs(r).toFixed(digits)}`;
+}
+
 // ── top bar ────────────────────────────────────────────────────────────────
+
+type KpiId = 'sla' | 'uptime' | 'csat' | 'board' | 'queue';
 
 export function TopBar({ ctx, onSettings }: { ctx: Ctx; onSettings: () => void }) {
   const s = ctx.game.state;
@@ -46,15 +61,49 @@ export function TopBar({ ctx, onSettings }: { ctx: Ctx; onSettings: () => void }
   const cal = calendar(s.day);
   const t = s.qbr.targets;
   const net = r.incomePerDay - r.expensePerDay;
-  const chip = (label: string, value: string, status: 'ok' | 'warn' | 'bad', tip: string) => (
-    <Tip tip={tip} class={`chip ${status}`}>
-      <span class="chip-label">{label}</span>
-      <span class="chip-value">
-        {status === 'ok' ? '▲' : status === 'warn' ? '■' : '▼'} {value}
-      </span>
-    </Tip>
+  const [open, setOpen] = useState<KpiId | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (!(e.target as Element | null)?.closest?.('.kpis')) setOpen(null);
+    };
+    window.addEventListener('pointerdown', close);
+    return () => window.removeEventListener('pointerdown', close);
+  }, [open]);
+
+  const chip = (id: KpiId, label: string, value: string, goal: string, status: 'ok' | 'warn' | 'bad', arrow: string, arrowTip: string) => (
+    <div class="chip-wrap">
+      <button
+        class={`chip ${status} ${open === id ? 'open' : ''}`}
+        data-kpi={id}
+        aria-expanded={open === id}
+        onClick={() => {
+          ctx.sfx.click();
+          setOpen(open === id ? null : id);
+        }}
+      >
+        <span class="chip-label">
+          {label} <span class="chip-goal">{goal}</span>
+        </span>
+        <span class="chip-value">
+          {value}
+          {arrow && (
+            <span class="heading" title={arrowTip}>
+              {' '}
+              {arrow}
+            </span>
+          )}
+        </span>
+      </button>
+      {open === id && <KpiDetail ctx={ctx} id={id} onClose={() => setOpen(null)} />}
+    </div>
   );
   const speeds: [number, string][] = [[0, '❚❚'], [1, '1×'], [2, '2×'], [3, '3×']];
+  const slaArrow = heading(s.kpi.sla, r.slaInstant, 0.01);
+  const csatArrow = heading(s.kpi.csat, r.csatTarget, 0.5);
+  const upArrow = s.outage.remaining > 0 ? '↘' : s.kpi.uptime < 0.999 ? '↗' : '';
+  const sweepSoon = r.overCap > 0 && r.daysToQuarterEnd <= 20;
   return (
     <header class="topbar">
       <div class="company">
@@ -66,19 +115,22 @@ export function TopBar({ ctx, onSettings }: { ctx: Ctx; onSettings: () => void }
         </Tip>
       </div>
       <div class="kpis">
-        {chip('SLA', pct(s.kpi.sla), tone(s.kpi.sla >= t.sla, s.kpi.sla >= t.sla - 0.15), `Share of tickets resolved within the 1-day target. Board target: ${pct(t.sla)}. Comes from queue wait time (Little's law: wait = backlog ÷ throughput).`)}
-        {chip('Uptime', pct(s.kpi.uptime, 1), tone(s.kpi.uptime >= t.uptime, s.kpi.uptime >= t.uptime - 0.02), `Rolling ~30-day availability. Board target: ${pct(t.uptime, 1)}. Outages also cause ticket storms.`)}
-        {chip('CSAT', num(s.kpi.csat, 0), tone(s.kpi.csat >= t.csat, s.kpi.csat >= t.csat - 10), `User satisfaction with IT (0–100). Board target: ${t.csat}. Driven by SLA and uptime; tech debt adds friction.`)}
-        {chip('Board', num(s.confidence, 0), tone(s.confidence >= 60, s.confidence >= 35), `Board confidence. Sets next quarter's budget multiplier (×${s.confidenceMult.toFixed(2)}). Changes at each QBR.`)}
-        <Tip tip={`Open tickets. Inflow ${num(r.inflowPerDay)}/day vs capacity ${num(r.capacityPerDay)}/day.`} class={`chip ${tone(s.backlog < 4, s.backlog < 12)}`}>
-          <span class="chip-label">Queue</span>
-          <span class="chip-value">{Math.round(s.backlog)} open</span>
-        </Tip>
+        {chip('sla', 'SLA', pct(s.kpi.sla), `goal ${pct(t.sla)}`, tone(s.kpi.sla >= t.sla, s.kpi.sla >= t.sla - 0.15), slaArrow, `Heading to ${pct(r.slaInstant)}`)}
+        {chip('uptime', 'Uptime', pct(s.kpi.uptime, 1), `goal ${pct(t.uptime, 0)}`, tone(s.kpi.uptime >= t.uptime, s.kpi.uptime >= t.uptime - 0.02), upArrow, s.outage.remaining > 0 ? 'Falling: outage' : 'Recovering')}
+        {chip('csat', 'CSAT', num(s.kpi.csat, 0), `goal ${t.csat}`, tone(s.kpi.csat >= t.csat, s.kpi.csat >= t.csat - 10), csatArrow, `Heading to ${Math.round(r.csatTarget)}`)}
+        {chip('board', 'Board', num(s.confidence, 0), `×${s.confidenceMult.toFixed(2)}`, tone(s.confidence >= 60, s.confidence >= 35), '', '')}
+        {chip('queue', 'Queue', `${Math.round(s.backlog)} open`, `${num(r.inflowPerDay)}/d in`, tone(s.backlog < 4, s.backlog < 12), heading(0, r.inflowPerDay - r.capacityPerDay, 0.05) === '↗' ? '↗' : '', 'Growing: more in than out')}
       </div>
       <div class="right">
-        <Tip tip={`IT budget. Income ${money(r.incomePerDay)}/day (${pct(TIER1.itShare)} of revenue × board multiplier) − costs ${money(r.expensePerDay)}/day.`} class="budget">
+        <Tip
+          tip={`IT budget. Income ${money(r.incomePerDay)}/day (${pct(TIER1.itShare)} of revenue × board multiplier) − costs ${money(r.expensePerDay)}/day.\n\nUse it or lose it: at quarter end (${Math.ceil(r.daysToQuarterEnd)} days) Finance takes back anything over ${money(r.carryoverCap)}.`}
+          class="budget"
+        >
           <span class={`budget-value ${s.budget < 0 ? 'bad' : ''}`}>{money(s.budget)}</span>
-          <span class={`budget-rate ${net < 0 ? 'bad' : 'ok'}`}>{money(net, true)}/day</span>
+          <span class={`budget-rate ${net < 0 ? 'bad' : 'ok'}`}>
+            {money(net, true)}/day
+            {sweepSoon && <span class="warn"> · {money(r.overCap)} over cap</span>}
+          </span>
         </Tip>
         <div class="speed" role="group" aria-label="Game speed">
           {speeds.map(([v, label]) => (
@@ -103,17 +155,231 @@ export function TopBar({ ctx, onSettings }: { ctx: Ctx; onSettings: () => void }
   );
 }
 
+/** "Why did this number move?" One popover per KPI, built from the sim's own numbers. */
+function KpiDetail({ ctx, id, onClose }: { ctx: Ctx; id: KpiId; onClose: () => void }) {
+  const s = ctx.game.state;
+  const r = ctx.game.rates;
+  const t = s.qbr.targets;
+  const gap = r.inflowPerDay - r.capacityPerDay;
+  const flow = (
+    <table class="breakdown">
+      <tbody>
+        <tr>
+          <td>Tickets in</td>
+          <td>{num(r.inflowPerDay)}/day</td>
+        </tr>
+        <tr>
+          <td>Team capacity</td>
+          <td>{num(r.staffCapacity)}/day</td>
+        </tr>
+        {r.projectActive && (
+          <tr class="minus">
+            <td>− project work</td>
+            <td>{num(r.projectCapacity)}</td>
+          </tr>
+        )}
+        <tr class="minus">
+          <td>− upkeep ({Math.round(s.apps)} apps)</td>
+          <td>{num(r.upkeepDone)}</td>
+        </tr>
+        <tr class="sum">
+          <td>Tickets out</td>
+          <td>{num(r.capacityPerDay)}/day</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+  let body: ComponentChildren;
+  if (id === 'sla') {
+    body = (
+      <>
+        <h4>SLA: share of tickets fixed within a work-day</h4>
+        <p>
+          Now <b>{pct(s.kpi.sla)}</b>, heading to <b>{pct(r.slaInstant)}</b>. It drifts there over a few days rather than jumping.
+        </p>
+        <p>
+          It's set by how long tickets wait: <b>{waitText(r.waitDays)}</b> on average ({Math.round(s.backlog)} open ÷ {num(r.capacityPerDay)} fixed per day). A one-day wait gives 50%; shorter waits push it towards 100%.
+        </p>
+        {flow}
+        <p class={gap > 0 ? 'bad' : 'ok'}>{gap > 0.05 ? `The queue grows by ${num(gap)} a day.` : 'Out ≥ in: the queue is draining.'}</p>
+        <p class="muted">To raise it: more people or better desks (out ↑), automation projects (in ↓, upkeep ↓), or fix tickets by hand. Board goal {pct(t.sla)}; it rises when you hit it.</p>
+      </>
+    );
+  } else if (id === 'csat') {
+    const sum = r.csatParts.reduce((a, p) => a + p.value, 0);
+    body = (
+      <>
+        <h4>CSAT: how your users feel about IT (0–100)</h4>
+        <p>
+          Now <b>{Math.round(s.kpi.csat)}</b>, heading to <b>{Math.round(r.csatTarget)}</b>. It drifts there over about a week.
+        </p>
+        <table class="breakdown">
+          <tbody>
+            {r.csatParts.filter((p) => Math.abs(p.value) >= 0.5 || p.label === 'Baseline').map((p) => (
+              <tr class={p.value < -0.5 ? 'minus' : ''}>
+                <td>{p.label}</td>
+                <td>{signed(p.value)}</td>
+              </tr>
+            ))}
+            <tr class="sum">
+              <td>Heading to{sum > 100 ? ' (max 100)' : sum < 0 ? ' (min 0)' : ''}</td>
+              <td>{Math.round(r.csatTarget)}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="muted">The big lever is SLA: every 10 points of SLA is worth 6 points of CSAT. Board goal {t.csat}.</p>
+      </>
+    );
+  } else if (id === 'uptime') {
+    const perQuarter = 1 - Math.exp(-r.hazardPerDay * 90);
+    body = (
+      <>
+        <h4>Uptime: availability over roughly the last 30 days</h4>
+        <p>
+          Now <b>{pct(s.kpi.uptime, 1)}</b>. {s.outage.remaining > 0 ? 'Falling: there is an outage right now.' : 'Recovering towards 100% while nothing is down.'}
+        </p>
+        <p>
+          Chance of an outage this quarter: <b>{pct(Math.min(0.99, perQuarter))}</b>. It rises with server load ({pct(r.infraUtil)}; steeply above 80%) and tech debt ({pct(s.techDebt)}).
+        </p>
+        <p class="muted">Outages so far: {s.outage.count}. Board goal {pct(t.uptime, 1)}.</p>
+      </>
+    );
+  } else if (id === 'board') {
+    body = (
+      <>
+        <h4>Board confidence (0–100)</h4>
+        <p>
+          Sets your income multiplier: <b>×{s.confidenceMult.toFixed(2)}</b> this quarter (from ×0.70 at 0 to ×1.30 at 100).
+        </p>
+        <p>
+          It moves at each board review (in {Math.ceil(r.daysToQuarterEnd)} days): +6 per target met, −7 per target missed if you're honest. It also drops every day your budget is negative. Goals add a little.
+        </p>
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <h4>The ticket queue</h4>
+        <p>
+          <b>{Math.round(s.backlog)}</b> open. People file tickets ({num(r.inflowPerDay - r.onboardingPerDay)}/day) and every new hire needs setting up ({num(r.onboardingPerDay)}/day).
+        </p>
+        {flow}
+        <p class={gap > 0 ? 'bad' : 'ok'}>{gap > 0.05 ? `More in than out: the queue grows ${num(gap)} a day.` : 'Out ≥ in: the queue is draining.'}</p>
+      </>
+    );
+  }
+  return (
+    <div class="kpi-detail panel" role="dialog">
+      <button class="icon-btn close" title="Close" onClick={onClose}>
+        ✕
+      </button>
+      {body}
+    </div>
+  );
+}
+
+// ── advisor + goals ────────────────────────────────────────────────────────
+
+export function runAdvice(ctx: Ctx, a: AdviceAction): void {
+  switch (a.kind) {
+    case 'slot':
+      ctx.showSlot(a.slot);
+      return;
+    case 'project':
+      ctx.showProject(a.id);
+      return;
+    case 'hire':
+      ctx.sfx.click();
+      ctx.game.command({ type: 'hire' });
+      break;
+    case 'contract':
+      ctx.sfx.click();
+      ctx.game.command({ type: 'contract' });
+      break;
+    case 'fix':
+      ctx.game.command({ type: 'personalFix' });
+      break;
+  }
+  ctx.refresh();
+}
+
+/** The one thing to look at right now. */
+export function AdvisorBar({ ctx }: { ctx: Ctx }) {
+  const list = advise(ctx.game.state, ctx.game.rates);
+  const top: Advice = list[0];
+  const more = list.filter((a) => a.tone !== 'ok' && a !== top).length;
+  const icon = top.tone === 'bad' ? '!' : top.tone === 'warn' ? '▲' : top.tone === 'info' ? 'i' : '✓';
+  return (
+    <div class={`advisor ${top.tone}`} data-advice={top.id}>
+      <span class="advisor-icon">{icon}</span>
+      <span class="advisor-text">{top.text}</span>
+      {top.action && (
+        <button class="btn small" onClick={() => runAdvice(ctx, top.action!)}>
+          {top.action.label}
+        </button>
+      )}
+      {more > 0 && (
+        <Tip tip={list.filter((a) => a.tone !== 'ok' && a !== top).map((a) => `• ${a.text}`).join('\n')} class="advisor-more">
+          +{more} more
+        </Tip>
+      )}
+    </div>
+  );
+}
+
+export function GoalsPanel({ ctx }: { ctx: Ctx }) {
+  const s = ctx.game.state;
+  const r = ctx.game.rates;
+  const goals = openGoals(s, 3);
+  const done = GOALS.filter((g) => s.flags[`g_${g.id}`]).length;
+  return (
+    <section class="panel goals">
+      <h3>
+        Goals <span class="muted">· {done}/{GOALS.length} done</span>
+      </h3>
+      {goals.length === 0 && <div class="muted small">Every goal done. The board is, briefly, speechless.</div>}
+      <ol>
+        {goals.map((g, i) => {
+          const p = g.progress?.(s, r);
+          return (
+            <li class={i === 0 ? 'current' : ''} data-goal={g.id}>
+              <div class="goal-text">{g.text}</div>
+              {i === 0 && <div class="muted small">{g.hint}</div>}
+              {p && g.id !== 'upkeep' && <Bar value={p[0]} max={p[1]} tone="ok" />}
+              {p && g.id === 'upkeep' && (
+                <div class="muted small">
+                  Now {p[0]}% · goal under {p[1]}%
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
 // ── left panel: the department ─────────────────────────────────────────────
+
+const CONTROL_LABEL: Record<SecurityControl, string> = {
+  mfa: 'MFA',
+  backups: 'Tested backups',
+  patching: 'Patch management',
+  sso: 'Single sign-on',
+  training: 'Phishing training',
+};
 
 export function LeftPanel({ ctx }: { ctx: Ctx }) {
   const s = ctx.game.state;
   const r = ctx.game.rates;
   const hireErr = canHire(s);
+  const contractErr = canContract(s);
   const cmd = (c: Parameters<typeof ctx.game.command>[0]) => {
     ctx.sfx.click();
     ctx.game.command(c);
     ctx.refresh();
   };
+  const upkeepTone = r.upkeepDeferred > 0.05 ? 'bad' : r.upkeepShare > 0.35 ? 'warn' : 'ok';
   return (
     <aside class="panel left">
       <section>
@@ -148,6 +414,11 @@ export function LeftPanel({ ctx }: { ctx: Ctx }) {
               <span class="dot" /> {t.name}
             </li>
           ))}
+          {s.contractors.map((c) => (
+            <li class="contractor">
+              <span class="dot hollow" /> {c.name} <span class="muted small">· contractor · {Math.ceil(c.until - s.day)} days left</span>
+            </li>
+          ))}
         </ul>
         <div class="row">
           <button class="btn" disabled={!!hireErr} title={hireErr ?? ''} onClick={() => cmd({ type: 'hire' })}>
@@ -164,7 +435,12 @@ export function LeftPanel({ ctx }: { ctx: Ctx }) {
             )}
           </div>
         )}
-        <Tip tip="Team burnout rises when utilization stays above 85% (queueing theory: waits explode near full load). Above 80, people quit.">
+        <Tip tip={`A remote contractor (an MSP) for ${TIER1.contractorDays} days: +${TIER1.contractorTicketsPerDay} tickets/day, no desk needed, no burnout. Costs ~1.8× a tech. Up to ${TIER1.contractorMax} at once.`}>
+          <button class="link" disabled={!!contractErr} title={contractErr ?? ''} onClick={() => cmd({ type: 'contract' })}>
+            Bring in a contractor · {money(TIER1.contractorPerDay)}/day →
+          </button>
+        </Tip>
+        <Tip tip="Team burnout rises when load stays above 85% (queueing theory: waits explode near full load). Above 80, people quit.">
           <div class="kv">
             <span>Burnout</span>
             <Bar value={s.burnout} max={100} tone={s.burnout < 50 ? 'ok' : s.burnout < 80 ? 'warn' : 'bad'} />
@@ -178,16 +454,37 @@ export function LeftPanel({ ctx }: { ctx: Ctx }) {
       </section>
 
       <section>
-        <h3>Ticket queue</h3>
-        <div class="kv">
-          <span>Inflow</span>
-          <b>{num(r.inflowPerDay)}/day</b>
-        </div>
-        <div class="kv">
-          <span>Capacity</span>
-          <b>{num(r.capacityPerDay)}/day</b>
-        </div>
-        <Tip tip="Utilization = inflow ÷ capacity. The marker is 85%: above it, waits grow fast and so does burnout.">
+        <h3>Workload</h3>
+        <Tip tip="Everything IT does, in tickets-per-day. Project work comes off the top, then upkeep (keeping the systems running), and what's left fixes tickets.">
+          <table class="breakdown">
+            <tbody>
+              <tr>
+                <td>Team capacity</td>
+                <td>{num(r.staffCapacity)}/day</td>
+              </tr>
+              {r.projectActive && (
+                <tr class="minus">
+                  <td>− project</td>
+                  <td>{num(r.projectCapacity)}</td>
+                </tr>
+              )}
+              <tr class={`minus ${upkeepTone}`}>
+                <td>− upkeep ({pct(r.upkeepShare)} of time)</td>
+                <td>{num(r.upkeepDone)}</td>
+              </tr>
+              <tr class="sum">
+                <td>For tickets</td>
+                <td>{num(r.capacityPerDay)}/day</td>
+              </tr>
+              <tr>
+                <td>Tickets in</td>
+                <td>{num(r.inflowPerDay)}/day</td>
+              </tr>
+            </tbody>
+          </table>
+        </Tip>
+        {r.upkeepDeferred > 0.05 && <div class="hint bad">Skipping {num(r.upkeepDeferred)}/day of upkeep: it's turning into tech debt.</div>}
+        <Tip tip="Load = (tickets + upkeep) ÷ time left after projects. The marker is 85%: above it, waits grow fast and so does burnout.">
           <div class="kv">
             <span>Load</span>
             <Bar value={r.utilization} max={1.2} marker={0.85 / 1.2} tone={r.utilization < 0.85 ? 'ok' : r.utilization < 1 ? 'warn' : 'bad'} />
@@ -197,14 +494,23 @@ export function LeftPanel({ ctx }: { ctx: Ctx }) {
           <span>Avg wait</span>
           <b>{waitText(r.waitDays)}</b>
         </div>
-        {r.projectActive && <div class="hint">A project is using {pct(TIER1.projectShare)} of everyone's time.</div>}
       </section>
 
       <section>
-        <h3>Infrastructure</h3>
+        <h3>Systems</h3>
+        <Tip tip={`Apps and systems the company runs. Every new hire brings more (Okta's 2025 data: ~71 apps on average at companies under 2,000 people). Upkeep grows with the square of the count, because every new system has to work with the others.`}>
+          <div class="kv">
+            <span>Apps</span>
+            <b>{Math.round(s.apps)}</b>
+          </div>
+        </Tip>
+        <div class="kv">
+          <span>Upkeep</span>
+          <b class={upkeepTone === 'ok' ? '' : upkeepTone}>{num(r.upkeepDemand)}/day</b>
+        </div>
         <Tip tip="Users your servers can carry. Above ~80%, outage risk climbs steeply. Add rack hardware in the server closet.">
           <div class="kv">
-            <span>Capacity</span>
+            <span>Servers</span>
             <Bar value={r.infraUtil} max={1.2} marker={0.8 / 1.2} tone={r.infraUtil < 0.8 ? 'ok' : r.infraUtil < 1 ? 'warn' : 'bad'} />
           </div>
         </Tip>
@@ -214,7 +520,7 @@ export function LeftPanel({ ctx }: { ctx: Ctx }) {
             {Math.floor(s.company.headcount)} / {r.infraUsers}
           </b>
         </div>
-        <Tip tip="Shortcuts compound: tech debt multiplies ticket volume, outage risk and user friction.">
+        <Tip tip="Shortcuts compound: tech debt multiplies ticket volume, upkeep, outage risk and security incidents.">
           <div class="kv">
             <span>Tech debt</span>
             <b class={s.techDebt > 0.3 ? 'bad' : s.techDebt > 0.15 ? 'warn' : ''}>{pct(s.techDebt)}</b>
@@ -226,6 +532,8 @@ export function LeftPanel({ ctx }: { ctx: Ctx }) {
         {s.outage.remaining > 0 && <div class="alert">OUTAGE · {s.outage.remaining < 0.05 ? 'restoring…' : `~${waitText(s.outage.remaining)} to restore`}</div>}
       </section>
 
+      <SecurityPanel ctx={ctx} />
+
       <section>
         <h3>
           Projects <span class="muted">· automation {s.automation}%</span>
@@ -234,17 +542,31 @@ export function LeftPanel({ ctx }: { ctx: Ctx }) {
           const st = s.projects[p.id];
           const active = s.activeProject === p.id;
           const err = canStartProject(s, p.id);
+          const locked = !!p.requires && !s.projects[p.requires].done;
+          if (st.done)
+            return (
+              <div class="project done compact" id={`proj-${p.id}`}>
+                <Tip tip={`${p.desc}\n\n${p.flavor}`}>✓ {p.name}</Tip>
+              </div>
+            );
+          if (locked)
+            return (
+              <div class="project locked compact" id={`proj-${p.id}`}>
+                <Tip tip={`${p.desc}\n\nReal world: ${p.realWorld}`}>
+                  {p.name} <span class="muted small">· needs {PROJECT[p.requires!].name}</span>
+                </Tip>
+              </div>
+            );
           return (
-            <div class={`project ${st.done ? 'done' : ''} ${active ? 'active' : ''}`}>
+            <div class={`project ${active ? 'active' : ''} ${p.kind}`} id={`proj-${p.id}`}>
               <Tip tip={`${p.flavor}\n\nReal world: ${p.realWorld}`}>
                 <div class="project-name">
-                  {st.done ? '✓ ' : ''}
-                  {p.name}
+                  {p.name} <span class={`kind ${p.kind}`}>{p.kind}</span>
                 </div>
               </Tip>
               <div class="muted small">{p.desc}</div>
               {active && <Bar value={st.progress} max={p.effort} tone="ok" />}
-              {!st.done && !active && (
+              {!active && (
                 <button class="btn small" disabled={!!err} title={err ?? ''} onClick={() => cmd({ type: 'startProject', id: p.id })}>
                   Start · {money(p.cost)} · {p.effort} staff-days
                 </button>
@@ -252,8 +574,55 @@ export function LeftPanel({ ctx }: { ctx: Ctx }) {
             </div>
           );
         })}
+        {r.projectActive && <div class="hint">A project is using {pct(TIER1.projectShare)} of your own team's time.</div>}
       </section>
     </aside>
+  );
+}
+
+function SecurityPanel({ ctx }: { ctx: Ctx }) {
+  const s = ctx.game.state;
+  const r = ctx.game.rates;
+  if (!r.securityActive) {
+    return (
+      <section class="security dormant">
+        <h3>
+          Security <span class="muted">· not yet</span>
+        </h3>
+        <div class="muted small">
+          Nobody targets a {Math.floor(s.company.headcount)}-person pet-food startup. Yet. Things change at {TIER1.securityActHeadcount} employees.
+        </div>
+      </section>
+    );
+  }
+  const perQuarter = r.incidentPerDay * 90;
+  const controls = r.mods.controls;
+  return (
+    <section class="security">
+      <h3>
+        Security <span class="muted">· {s.security.incidents} incident{s.security.incidents === 1 ? '' : 's'} so far</span>
+      </h3>
+      <Tip tip="Posture = how much your controls cut the incident rate compared with having none. Skipped upkeep (unpatched systems) drags it down.">
+        <div class="kv">
+          <span>Posture</span>
+          <Bar value={r.posture} max={100} tone={r.posture >= 60 ? 'ok' : r.posture >= 35 ? 'warn' : 'bad'} />
+        </div>
+      </Tip>
+      <div class="kv">
+        <span>Expect</span>
+        <b class={perQuarter > 1.5 ? 'bad' : perQuarter > 0.7 ? 'warn' : ''}>~{num(perQuarter)} incidents/quarter</b>
+      </div>
+      <ul class="controls">
+        {(Object.keys(CONTROL_LABEL) as SecurityControl[]).map((c) => (
+          <li class={controls[c] ? 'ok' : 'muted'}>
+            {controls[c] ? '✓' : '·'} {CONTROL_LABEL[c]}
+          </li>
+        ))}
+      </ul>
+      <div class="small muted">
+        Ransomware today: {controls.backups ? 'restore from backups, about a day down.' : 'no backups, so pay up or rebuild for days.'}
+      </div>
+    </section>
   );
 }
 

@@ -57,6 +57,41 @@ export const TIER1 = {
   outageTicketStorm: 0.3,
 
   qbrTargets: { sla: 0.8, uptime: 0.98, csat: 60 },
+
+  // ── growth breeds complexity (D35) ──
+  /** Apps and systems the company runs at the start (email, chat, CRM, payroll…). */
+  appsStart: 7,
+  /** New apps per new employee. Okta's Businesses at Work 2025: ~71 apps on average below 2,000 employees. */
+  appsPerHire: 0.6,
+  /**
+   * Upkeep ("keeping the lights on": patching, accounts, licences, integrations) in
+   * ticket-equivalents per day = (apps − upkeepFreeApps)² ÷ upkeepScale × (1 + tech debt).
+   * Quadratic because every new system has to work with the others; the first few (email,
+   * chat, files) are SaaS that mostly run themselves. A model, not a sourced figure.
+   */
+  upkeepFreeApps: 5,
+  upkeepScale: 80,
+  /** Urgent beats important: at most this share of non-project time goes to upkeep. The rest is skipped. */
+  upkeepMaxShare: 0.6,
+  /** Tech debt per day for each ticket-equivalent of upkeep skipped. */
+  deferredDebtPerDay: 0.002,
+
+  // ── contractors (an expensive, flexible bridge) ──
+  contractorPerDay: 400,
+  contractorTicketsPerDay: 4,
+  contractorDays: 30,
+  contractorMax: 2,
+
+  // ── use it or lose it (D36) ──
+  /** At quarter end Finance sweeps any IT budget above max(floor, N days of income). */
+  carryoverFloor: 6000,
+  carryoverDays: 20,
+  sweepWarnDays: 10,
+
+  // ── security, the second act (D37) ──
+  securityActHeadcount: 30,
+  /** Incidents/day per unit of exposure and threat weight, before controls. */
+  incidentBase: 0.012,
 };
 
 export interface SlotSpec {
