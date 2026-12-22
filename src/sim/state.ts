@@ -2,7 +2,7 @@ import { TIER1, TIER1_SLOTS, TIME } from '../content/company';
 import { PROJECTS } from '../content/projects';
 
 /** The whole game is one JSON-safe object (TECH §4): no classes, maps or functions. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export type Mode = 'standard' | 'challenge' | 'hardcore';
 
@@ -18,11 +18,23 @@ export interface Contractor {
   until: number;
 }
 
+/** A department request waiting on IT (D39). One at a time runs in its own lane (`requests.active`). */
+export interface OpenRequest {
+  uid: number;
+  id: string;
+  /** Price quoted when it arrived (scales with headcount). */
+  cost: number;
+  arrived: number;
+  /** The department gives up on this day unless the work has started. */
+  expires: number;
+  progress: number;
+}
+
 export interface ChatMsg {
   day: number;
   from: string;
   text: string;
-  kind: 'ticket' | 'ceo' | 'it' | 'system' | 'outage' | 'board';
+  kind: 'ticket' | 'ceo' | 'it' | 'system' | 'outage' | 'board' | 'request';
 }
 
 export interface ActiveCard {
@@ -79,6 +91,8 @@ export interface GameState {
   apps: number;
   security: { incidents: number; majorThisQuarter: number };
   fiscal: { warnedFor: number; sweptTotal: number };
+  /** Department requests (D39): delivered ones make the company grow faster. */
+  requests: { open: OpenRequest[]; active: number | null; nextUid: number; nextAt: number; delivered: string[]; refused: string[] };
   burnout: number;
   focus: number;
   slots: Record<string, string | null>;
@@ -127,6 +141,7 @@ export function newGame(seed = (Date.now() % 2147483647) | 0, mode: Mode = 'stan
     apps: TIER1.appsStart,
     security: { incidents: 0, majorThisQuarter: 0 },
     fiscal: { warnedFor: -1, sweptTotal: 0 },
+    requests: { open: [], active: null, nextUid: 1, nextAt: 0, delivered: [], refused: [] },
     burnout: 10,
     focus: TIER1.focusMax,
     slots,
@@ -145,6 +160,12 @@ export function newGame(seed = (Date.now() % 2147483647) | 0, mode: Mode = 'stan
     flags: {},
     lastSavedAt: 0,
   };
+}
+
+/** The request your team is working on, if any. */
+export function activeRequest(s: GameState): OpenRequest | null {
+  const uid = s.requests.active;
+  return uid === null ? null : (s.requests.open.find((r) => r.uid === uid) ?? null);
 }
 
 /** Deterministic PRNG (mulberry32) whose state lives inside GameState. */

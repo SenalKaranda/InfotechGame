@@ -98,6 +98,53 @@ and a bottleneck advisor (D38). Save format v2 with a migration from v1.
    the policy as much as the game. Real players under- or over-hire; the playtest is the
    real measure.
 
+## Session 3: growth you can act on (playtest response)
+
+**Director's playtest:** "better, still sags". Only the upkeep squeeze and the goals/advisor
+changed decisions; the sweep and security did not. KPIs "partly" clear. The sag was
+"nothing left to buy, waiting for growth". F3 not checked (third time).
+
+**Diagnosis (measured before building):** growth was a timer. Every player's Series A
+landed at 20.3–20.5 min whatever they did, because growth depended only on IT service
+level, which saturates once you're competent. Nothing the player chose made the company
+grow faster.
+
+**Built:** department requests (D39), the IT annex (D40), the growth breakdown and the
+slow-frame notice (D41). The advisor now explains requests and deals. The probe gained an
+**advisor-follower** bot, which does only what the advice bar says. It found three advisor
+bugs a novice would hit:
+
+1. With an empty desk and no techs, it suggested an upkeep project before a hire. Nobody
+   can run a project without staff.
+2. It suggested hires and expansions the budget couldn't carry: the bot sank to −$25k.
+3. "You're in the red" had no button.
+
+All three are fixed and covered by unit tests. I re-broke the code to check that the tests
+fail. Save format v3, with a migration from v2.
+
+**Measured (20 seeds, 40 min each, `npm run balance`):**
+
+| Policy | Series A (median) | Missed | Outage days | Board | Requests | Globex |
+|---|---|---|---|---|---|---|
+| Does everything | 19.3 min | 4/20 | 6.5 | 65 | 5.6 | 9/20 |
+| Ignores security | 18.5 min | 2/20 | 13.3 | 48 | 6.0 | 0/20 |
+| Ignores requests | 21.3 min | 2/20 | 5.1 | 69 | 0 | 0/20 |
+| Advisor follower | 21.2 min | 4/20 | 6.9 | 58 | 4.1 | 10/20 |
+
+Choices now move Series A by ~2 min, and outages by 2×. Session 2 was 20.3 min for everyone.
+
+**Known weaknesses (honest list):**
+
+1. **Security doesn't speed growth** (Q7). It's insurance plus deal access; the probe says
+   ignoring it is ~0.8 min faster to Series A, at twice the outage days.
+2. **The late-game collapse comes sooner** (Q6). Faster growth gets you to ~110 employees
+   by ~24 min; past that, upkeep reaches 100–300% of team time.
+3. **Burnout pins at 100** in the bot's runs from ~18 min. The bot hires as late as it
+   can; a human may not. The playtest will tell.
+4. **The advisor follower is ~2 min slower** than the bot that does everything. The bar
+   alone gets you there, but not optimally. That's acceptable for a hint system.
+5. Clarity is unverified: the director skipped "what was still unclear".
+
 ## Biggest risks (ranked)
 
 1. **Fun.** Aggregate queue math can feel like a spreadsheet. The M2 playtest is the

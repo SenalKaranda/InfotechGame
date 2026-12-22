@@ -2,6 +2,7 @@ import { TIER1 } from '../content/company';
 import { SECURITY_CARDS } from '../content/events';
 import { ITEM } from '../content/items';
 import { PROJECTS, type SecurityControl } from '../content/projects';
+import { REQUEST } from '../content/requests';
 import type { TicketCategory } from '../content/chat';
 import type { GameState } from './state';
 
@@ -34,7 +35,16 @@ export function computeMods(s: GameState): Mods {
     if (e.appGrowth) m.appGrowth *= e.appGrowth;
     if (e.control) m.controls[e.control] = true;
   }
+  for (const id of s.requests.delivered) {
+    const t = REQUEST[id]?.tickets;
+    if (t) for (const [k, v] of Object.entries(t)) m.tickets[k as TicketCategory] *= v;
+  }
   return m;
+}
+
+/** Growth multiplier from delivered department requests (D39): 0.3 = growth +30%. */
+export function enablementOf(s: GameState): number {
+  return s.requests.delivered.reduce((a, id) => a + (REQUEST[id]?.boost ?? 0), 0);
 }
 
 /**
@@ -67,6 +77,10 @@ export interface Rates {
   capacityPerDay: number;
   projectActive: boolean;
   projectStaffDaysPerDay: number;
+  /** Capacity spent on the department request in progress (its own lane, D39). */
+  requestCapacity: number;
+  requestActive: boolean;
+  requestStaffDaysPerDay: number;
   /** Load: (tickets + upkeep) ÷ non-project capacity. */
   utilization: number;
   waitDays: number;
@@ -89,6 +103,10 @@ export interface Rates {
   expensePerDay: number;
   health: number;
   growthPerDay: number;
+  /** Why growth is what it is (positive growth only), for the headcount breakdown. */
+  growthParts: { label: string; value: string; note?: string }[];
+  /** Growth multiplier from delivered requests (D39). */
+  enablement: number;
   hazardPerDay: number;
   burnoutPenalty: number;
   burnoutRecovery: number;
@@ -151,7 +169,10 @@ export function computeRates(s: GameState): Rates {
   // Contractors work the queue; projects are done by your own people.
   const projectCapacity = projectActive ? (playerCapacity + techCapacity) * T.projectShare : 0;
   const projectStaffDaysPerDay = projectActive ? (1 + s.techs.length) * T.projectShare : 0;
-  const nonProject = Math.max(0.01, staffCapacity - projectCapacity);
+  const requestActive = s.requests.active !== null;
+  const requestCapacity = requestActive ? (playerCapacity + techCapacity) * T.requestShare : 0;
+  const requestStaffDaysPerDay = requestActive ? (1 + s.techs.length) * T.requestShare : 0;
+  const nonProject = Math.max(0.01, staffCapacity - projectCapacity - requestCapacity);
 
   const extraApps = Math.max(0, s.apps - T.upkeepFreeApps);
   const upkeepDemand = ((extraApps * extraApps) / T.upkeepScale) * debt * mods.upkeep;
@@ -164,10 +185,23 @@ export function computeRates(s: GameState): Rates {
   const blocked = Math.min(0.6, (s.backlog * 0.25) / Math.max(1, H));
   const moraleFactor = 0.92 + (0.16 * s.kpi.csat) / 100;
   const productivity = Math.min(1.1, Math.max(0.2, (1 - blocked) * (outage ? 0.35 : 1) * moraleFactor));
-  let health = Math.min(T.maxHealth, Math.max(-0.5, (productivity - 0.75) / 0.2));
-  if (health > 0) health *= 0.7 + (0.6 * s.confidence) / 100;
-  const growthPerDay =
-    health >= 0 ? T.growthPerDay * health * H * Math.max(0, 1 - H / T.capHeadcount) : T.growthPerDay * health * H;
+  const service = Math.min(T.maxHealth, Math.max(-0.5, (productivity - 0.75) / 0.2));
+  const confFactor = 0.7 + (0.6 * s.confidence) / 100;
+  const health = service > 0 ? service * confFactor : service;
+  const enablement = enablementOf(s);
+  const room = Math.max(0, 1 - H / T.capHeadcount);
+  const growthPerDay = health >= 0 ? T.growthPerDay * health * (1 + enablement) * H * room : T.growthPerDay * health * H;
+  const growthParts = [
+    { label: 'Base rate', value: `${(T.growthPerDay * 100).toFixed(2)}%/day`, note: 'per employee' },
+    {
+      label: 'IT service (productivity)',
+      value: `×${service.toFixed(2)}`,
+      note: service >= T.maxHealth - 0.001 ? 'maxed out' : service <= 0 ? 'shrinking: fix the queue' : `max ×${T.maxHealth}`,
+    },
+    { label: 'Board confidence', value: `×${confFactor.toFixed(2)}`, note: `at ${Math.round(s.confidence)}` },
+    { label: 'Business enablement', value: `×${(1 + enablement).toFixed(2)}`, note: `${s.requests.delivered.length} request${s.requests.delivered.length === 1 ? '' : 's'} delivered` },
+    { label: 'Room to grow', value: `×${room.toFixed(2)}`, note: `of ${T.capHeadcount}` },
+  ];
   const onboardingPerDay = Math.max(0, growthPerDay) * T.onboardingTicketsPerHire * mods.tickets.onboarding;
   inflow += onboardingPerDay;
 
@@ -193,13 +227,15 @@ export function computeRates(s: GameState): Rates {
   const hazardPerDay = outage ? 0 : T.outageHazardPerDay * debt * over;
 
   // ── money (GDD §5.7) ──
-  const revenuePerDay = H * T.revenuePerEmployeeDay * productivity;
+  // Enabled teams sell more: delivered requests lift revenue per head too (D39), and with it IT's budget.
+  const revenuePerHead = T.revenuePerEmployeeDay * (1 + T.requestRevenueShare * enablement);
+  const revenuePerDay = H * revenuePerHead * productivity;
   const incomePerDay = revenuePerDay * T.itShare * s.confidenceMult;
   const salaryPerDay = s.techs.length * T.techSalaryPerDay;
   const contractorCostPerDay = s.contractors.length * T.contractorPerDay;
   const expensePerDay = salaryPerDay + contractorCostPerDay + opex;
   // The cap uses the budgeted income (no productivity swings), so an outage on the last day doesn't shrink it.
-  const budgetedIncome = H * T.revenuePerEmployeeDay * T.itShare * s.confidenceMult;
+  const budgetedIncome = H * revenuePerHead * T.itShare * s.confidenceMult;
   const carryoverCap = Math.max(T.carryoverFloor, T.carryoverDays * budgetedIncome);
   const overCap = Math.max(0, s.budget - carryoverCap);
   const daysToQuarterEnd = Math.max(0, s.qbr.next - s.day);
@@ -226,10 +262,11 @@ export function computeRates(s: GameState): Rates {
   return {
     mods, categoryInflow, onboardingPerDay, inflowPerDay: inflow, playerCapacity, meetings, techCapacity,
     contractorCapacity, staffCapacity, projectCapacity, upkeepDemand, upkeepDone, upkeepDeferred,
-    upkeepShare: upkeepDemand / nonProject, capacityPerDay, projectActive, projectStaffDaysPerDay, utilization,
+    upkeepShare: upkeepDemand / nonProject, capacityPerDay, projectActive, projectStaffDaysPerDay, requestCapacity, requestActive,
+    requestStaffDaysPerDay, utilization,
     waitDays, slaInstant, csatTarget, csatParts, deskCount: desks.length, freeDesks: desks.length - s.techs.length,
     infraUsers, infraUtil, blocked, productivity, revenuePerDay, incomePerDay, salaryPerDay, contractorCostPerDay,
-    opexPerDay: opex, expensePerDay, health, growthPerDay, hazardPerDay, burnoutPenalty, burnoutRecovery, itemsCsat,
+    opexPerDay: opex, expensePerDay, health, growthPerDay, growthParts, enablement, hazardPerDay, burnoutPenalty, burnoutRecovery, itemsCsat,
     carryoverCap, overCap, daysToQuarterEnd, securityActive, incidentPerDay, posture, incidentWeights,
   };
 }

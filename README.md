@@ -34,6 +34,8 @@ Then open the URL Vite prints (usually http://localhost:5173).
 | Click a dashed slot or a prop | Inspect it / buy furniture and hardware |
 | Click a KPI in the top bar (SLA, CSAT…) | See what it's made of and where it's heading |
 | The bar under the KPIs | Your biggest problem right now; its button takes you to the fix |
+| Click the headcount (top left) | Why the company is growing or shrinking, factor by factor |
+| Requests panel (right) | Departments ask IT for things. Start one to grow faster for good, or decline it |
 | Space | Pause / resume |
 | 1 / 2 / 3 | Game speed |
 | F3 | Performance overlay |
@@ -49,7 +51,7 @@ Settings (gear icon, top right): pixel size 1×–4×, outlines, sound volume, s
 | `npm run build` | Typecheck + production build into `dist/` (static files, relative paths) |
 | `npm run preview` | Serve the production build |
 | `npm test` | Unit tests: sim determinism, queue math, commands, cards, QBR, offline, saves, voxel baker |
-| `npm run balance` | Headless pacing probe: an idle policy vs an active policy over 40 game-minutes |
+| `npm run balance` | Headless pacing probe over 40 game-minutes: idle, active, active-minus-one-system, and a bot that only follows the advice bar, plus 20-seed stats. `TRACE=<run name> npm run balance` prints that run's top advice |
 | `npm run e2e` | Browser checks against a running dev server: UI smoke test, then a routing check that nobody walks through the IT partition; needs Playwright |
 
 ## Layout

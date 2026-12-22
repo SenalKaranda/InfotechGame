@@ -311,3 +311,26 @@ button.chip:hover, button.chip.open { background: #ffffff12; }
 
 .card-modal.security { background: #f7e9e4; box-shadow: 0 0 0 3px #ef4b3b66, 0 14px 40px #000a; }
 .incident-tag { display: inline-block; margin-bottom: 4px; padding: 1px 6px; font: 700 10px/16px var(--mono); text-transform: uppercase; letter-spacing: 0.1em; color: #fff; background: var(--bad); border-radius: 2px; }
+
+/* ── session 3: department requests, growth breakdown, IT annex ── */
+.company.chip-wrap { position: relative; }
+.growth-link { font: inherit; color: var(--text); background: none; border: 0; border-bottom: 1px dotted var(--muted); padding: 0; cursor: pointer; }
+.growth-link:hover, .growth-link.open { color: #fff; border-bottom-color: var(--text); }
+.growth-link .heading { color: #9be0c3; }
+.growth-link.bad .heading { color: #ff9184; }
+.kpi-detail.anchor-start { left: 0; transform: none; }
+.breakdown tr.highlight td { color: #9be0c3; }
+
+.requests { padding: 10px 12px; max-height: 44vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #555 transparent; }
+.request { margin: 6px 0 6px; padding: 5px 8px; background: #00000026; border: 1px solid var(--line); border-left: 3px solid #e58fb5; border-radius: 2px; }
+.request.active { border-left-color: var(--accent); }
+.request.blocked { border-left-color: var(--warn); }
+.request-name { font-weight: 600; font-size: 13px; }
+.request .dept { margin-right: 2px; padding: 0 4px; font: 600 9.5px/15px var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: #f3c1d6; border: 1px solid #e58fb580; border-radius: 2px; vertical-align: 1px; }
+.request .row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.request .row .btn { margin: 0; }
+.request .hint .link { padding: 0; }
+.request.flash, .expand.flash { animation: flash 1.4s ease-out; }
+.msg.request { border-left-color: #e58fb5; }
+.msg.request b { color: #f3c1d6; }
+.expand { margin: 6px 0 2px; }

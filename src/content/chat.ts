@@ -94,6 +94,8 @@ export const CEO = {
   serverHot: 'the server under your desk sounds like a jet engine. is that normal. that seems not normal',
   seriesA: 'WE CLOSED SERIES A!!! the board says IT "wasn\'t the reason we failed", which they meant as a compliment',
   securityAct: 'we got written up in TechCrunch!!! also IT got 4 emails from "me" asking for gift cards. that wasn\'t me. we\'re a target now, I guess? check the Security panel',
+  requests: 'heads up: the other teams have started asking IT for stuff (Requests, right side). delivering what they need is how we grow faster. if we ignore them they\'ll just buy their own tools, and you know how that goes',
+  annex: 'facilities says IT can have the corner by the server closet. three more desks. try not to fill it with cables',
   complexity: 'every team has bought their own apps and now nothing talks to anything. that\'s an IT thing right? the Systems line in the queue panel says your team spends {share} of its time just keeping it all running',
 };
 
@@ -101,6 +103,19 @@ export const CEO = {
 export const FINANCE = {
   warn: 'Quarter closes in {days} days. Anything over {cap} in the IT budget goes back to Finance. Just flagging.',
   swept: 'Swept {amount} of unspent IT budget back to "general operations". If you didn\'t need it, you don\'t need it.',
+};
+
+/** Department requests (D39). {name} = the request, {apps} = shadow apps. */
+export const REQUEST_LINES = {
+  lapse: [
+    'never mind, we bought "{name}" ourselves. it\'s on the company card. you\'ll hear about it when it breaks',
+    'we couldn\'t wait, so we went with a free trial for "{name}". it auto-renews at enterprise pricing next month, apparently',
+    'sorted "{name}" ourselves with a tool someone found on Reddit. it needs admin rights. is that bad?',
+  ],
+  decline: [
+    'ok, no "{name}" from IT. we\'ll figure something out ourselves 🙂',
+    'understood. we\'ll "find a workaround" for "{name}". (we found one. it\'s a browser extension)',
+  ],
 };
 
 export const CONTRACTOR_NAMES = ['Kai (MSP)', 'Bea (MSP)', 'Otto (MSP)', 'Rin (MSP)', 'Sol (MSP)', 'Vic (MSP)'];

@@ -1,12 +1,13 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { TIER1, TIER1_SLOTS } from '../content/company';
+import { TIER1, TIER1_SLOTS, TIME } from '../content/company';
 import { SLOT_ITEMS, ITEM } from '../content/items';
 import { PROJECT, PROJECTS, type SecurityControl } from '../content/projects';
+import { REQUEST } from '../content/requests';
 import { advise, type Advice, type AdviceAction } from '../sim/advisor';
 import { GOALS, openGoals } from '../sim/goals';
-import { calendar } from '../sim/state';
-import { canBuy, canContract, canHire, canStartProject } from '../sim/step';
+import { activeRequest, calendar } from '../sim/state';
+import { canBuy, canContract, canExpand, canHire, canStartProject, canStartRequest, controlName, missingControls } from '../sim/step';
 import type { PersonRole, PickInfo } from '../scene/scene';
 import { money, num, pct, waitText } from './format';
 import type { Ctx } from './App';
@@ -53,7 +54,10 @@ function signed(v: number, digits = 0): string {
 
 // ── top bar ────────────────────────────────────────────────────────────────
 
-type KpiId = 'sla' | 'uptime' | 'csat' | 'board' | 'queue';
+type KpiId = 'sla' | 'uptime' | 'csat' | 'board' | 'queue' | 'growth';
+
+/** Game days per real minute at 1× (1 day = 6 s). */
+const DAYS_PER_MIN = 60 / TIME.secondsPerDay;
 
 export function TopBar({ ctx, onSettings }: { ctx: Ctx; onSettings: () => void }) {
   const s = ctx.game.state;
@@ -66,7 +70,7 @@ export function TopBar({ ctx, onSettings }: { ctx: Ctx; onSettings: () => void }
   useEffect(() => {
     if (!open) return;
     const close = (e: PointerEvent) => {
-      if (!(e.target as Element | null)?.closest?.('.kpis')) setOpen(null);
+      if (!(e.target as Element | null)?.closest?.('.kpis, .company')) setOpen(null);
     };
     window.addEventListener('pointerdown', close);
     return () => window.removeEventListener('pointerdown', close);
@@ -106,13 +110,28 @@ export function TopBar({ ctx, onSettings }: { ctx: Ctx; onSettings: () => void }
   const sweepSoon = r.overCap > 0 && r.daysToQuarterEnd <= 20;
   return (
     <header class="topbar">
-      <div class="company">
+      <div class="company chip-wrap">
         <div class="company-name">{s.company.name}</div>
-        <Tip tip="Employees are your users: they file the tickets. IT is you plus your techs, and isn't counted in the company headcount.">
-          <div class="company-sub">
-            {Math.floor(s.company.headcount)} employees · <span class="it-on-dark">{s.techs.length + 1} in IT</span> · Y{cal.year} Q{cal.quarter} · day {cal.dayOfQuarter}
-          </div>
-        </Tip>
+        <div class="company-sub">
+          <button
+            class={`growth-link ${open === 'growth' ? 'open' : ''} ${r.growthPerDay < 0 ? 'bad' : ''}`}
+            data-kpi="growth"
+            aria-expanded={open === 'growth'}
+            title="Why is the company growing this fast? Click for the breakdown."
+            onClick={() => {
+              ctx.sfx.click();
+              setOpen(open === 'growth' ? null : 'growth');
+            }}
+          >
+            {Math.floor(s.company.headcount)} employees <span class="heading">{signed(r.growthPerDay * DAYS_PER_MIN, 1)}/min</span>
+          </button>{' '}
+          ·{' '}
+          <Tip tip="Employees are your users: they file the tickets. IT is you plus your techs, and isn't counted in the company headcount.">
+            <span class="it-on-dark">{s.techs.length + 1} in IT</span>
+          </Tip>{' '}
+          · Y{cal.year} Q{cal.quarter} · day {cal.dayOfQuarter}
+        </div>
+        {open === 'growth' && <KpiDetail ctx={ctx} id="growth" onClose={() => setOpen(null)} />}
       </div>
       <div class="kpis">
         {chip('sla', 'SLA', pct(s.kpi.sla), `goal ${pct(t.sla)}`, tone(s.kpi.sla >= t.sla, s.kpi.sla >= t.sla - 0.15), slaArrow, `Heading to ${pct(r.slaInstant)}`)}
@@ -176,6 +195,12 @@ function KpiDetail({ ctx, id, onClose }: { ctx: Ctx; id: KpiId; onClose: () => v
           <tr class="minus">
             <td>− project work</td>
             <td>{num(r.projectCapacity)}</td>
+          </tr>
+        )}
+        {r.requestActive && (
+          <tr class="minus">
+            <td>− department request</td>
+            <td>{num(r.requestCapacity)}</td>
           </tr>
         )}
         <tr class="minus">
@@ -256,6 +281,49 @@ function KpiDetail({ ctx, id, onClose }: { ctx: Ctx; id: KpiId; onClose: () => v
         </p>
       </>
     );
+  } else if (id === 'growth') {
+    const H = s.company.headcount;
+    const next = H < TIER1.securityActHeadcount ? TIER1.securityActHeadcount : H < TIER1.milestoneHeadcount ? TIER1.milestoneHeadcount : 0;
+    const eta = next && r.growthPerDay > 0 ? (next - H) / r.growthPerDay / DAYS_PER_MIN : 0;
+    const serviceMaxed = r.health > 0 && r.growthParts[1].note === 'maxed out';
+    body = (
+      <>
+        <h4>Company growth: why headcount moves</h4>
+        <p>
+          <b>{Math.floor(H)}</b> employees, {r.growthPerDay >= 0 ? 'growing' : 'shrinking'} <b>{signed(r.growthPerDay * DAYS_PER_MIN, 1)}/min</b> at 1× ({signed(r.growthPerDay, 2)}/day).
+        </p>
+        {r.health >= 0 ? (
+          <table class="breakdown">
+            <tbody>
+              {r.growthParts.map((g) => (
+                <tr class={g.label === 'Business enablement' ? 'highlight' : ''}>
+                  <td>
+                    {g.label} {g.note && <span class="muted small">· {g.note}</span>}
+                  </td>
+                  <td>{g.value}</td>
+                </tr>
+              ))}
+              <tr class="sum">
+                <td>× {Math.floor(H)} employees</td>
+                <td>{signed(r.growthPerDay, 2)}/day</td>
+              </tr>
+            </tbody>
+          </table>
+        ) : (
+          <p class="bad">The company is shrinking: blocked tickets{s.outage.remaining > 0 ? ' and an outage' : ''} are costing people their productivity. Fix the queue first.</p>
+        )}
+        {eta > 0 && (
+          <p>
+            {next === TIER1.milestoneHeadcount ? 'Series A' : 'The security act'} ({next}) in about <b>{eta < 1 ? 'under a minute' : `${Math.round(eta)} min`}</b> at this rate.
+          </p>
+        )}
+        <p class="muted">
+          {serviceMaxed
+            ? 'IT service is already maxed out. To grow faster, deliver department requests (right side): each one raises the enablement multiplier for good.'
+            : 'Good service (short queue, no outages, happy users) raises the IT service factor. Delivered department requests raise enablement for good.'}
+        </p>
+      </>
+    );
   } else {
     body = (
       <>
@@ -269,7 +337,7 @@ function KpiDetail({ ctx, id, onClose }: { ctx: Ctx; id: KpiId; onClose: () => v
     );
   }
   return (
-    <div class="kpi-detail panel" role="dialog">
+    <div class={`kpi-detail panel ${id === 'growth' ? 'anchor-start' : ''}`} role="dialog" data-detail={id}>
       <button class="icon-btn close" title="Close" onClick={onClose}>
         ✕
       </button>
@@ -288,6 +356,16 @@ export function runAdvice(ctx: Ctx, a: AdviceAction): void {
     case 'project':
       ctx.showProject(a.id);
       return;
+    case 'request':
+      ctx.flash(`req-${a.uid}`);
+      return;
+    case 'expand':
+      ctx.flash('expand-it');
+      return;
+    case 'letGo':
+      ctx.sfx.click();
+      ctx.game.command({ type: 'letGo' });
+      break;
     case 'hire':
       ctx.sfx.click();
       ctx.game.command({ type: 'hire' });
@@ -359,6 +437,83 @@ export function GoalsPanel({ ctx }: { ctx: Ctx }) {
   );
 }
 
+/** Department requests (D39): the business asking IT for things. Delivering them grows the company. */
+export function RequestsPanel({ ctx }: { ctx: Ctx }) {
+  const s = ctx.game.state;
+  const r = ctx.game.rates;
+  const open = s.requests.open;
+  if (!open.length) return null;
+  const active = activeRequest(s);
+  const cmd = (c: Parameters<typeof ctx.game.command>[0]) => {
+    ctx.sfx.click();
+    ctx.game.command(c);
+    ctx.refresh();
+  };
+  return (
+    <section class="panel requests">
+      <h3>
+        Requests{' '}
+        <span class="muted">
+          · {s.requests.delivered.length} delivered · growth ×{(1 + r.enablement).toFixed(2)}
+        </span>
+      </h3>
+      {active && <div class="muted small">One at a time: it takes {pct(TIER1.requestShare)} of your own team's time while it runs.</div>}
+      {open.map((q) => {
+        const t = REQUEST[q.id];
+        const isActive = active?.uid === q.uid;
+        const err = canStartRequest(s, q.uid);
+        const missing = missingControls(s, q);
+        const left = q.expires - s.day;
+        return (
+          <div class={`request ${isActive ? 'active' : ''} ${missing.length ? 'blocked' : ''}`} id={`req-${q.uid}`} data-request={q.id}>
+            <Tip tip={`${t.desc}\n\nReal world: ${t.realWorld}`}>
+              <div class="request-name">
+                <span class="dept">{t.dept}</span> {t.name}
+              </div>
+            </Tip>
+            <div class="small">
+              <b class="ok">growth +{pct(t.boost)}</b> · {t.apps ? `+${t.apps} app${t.apps === 1 ? '' : 's'}` : 'no new apps'}
+              {!isActive && (
+                <Tip tip={`If you haven't started it by then, ${t.dept} buys its own tool: +${t.shadowApps} apps you didn't choose, none of the growth, board −${-TIER1.requestLapseConfidence}.`}>
+                  <span class={left < 10 ? 'warn' : 'muted'}> · lapses in {Math.max(0, Math.ceil(left))} days</span>
+                </Tip>
+              )}
+            </div>
+            {isActive && <Bar value={q.progress} max={t.effort} tone="ok" />}
+            {!isActive && missing.length > 0 && (
+              <div class="hint">
+                Their security questionnaire needs:{' '}
+                {missing.map((c, i) => (
+                  <>
+                    {i > 0 && ', '}
+                    <button class="link" onClick={() => ctx.showProject(PROJECTS.find((p) => p.effects.control === c)?.id ?? '')}>
+                      {controlName(c)}
+                    </button>
+                  </>
+                ))}
+              </div>
+            )}
+            {!isActive && (
+              <div class="row">
+                <button class="btn small" disabled={!!err} title={err ?? ''} onClick={() => cmd({ type: 'startRequest', uid: q.uid })}>
+                  Start · {money(q.cost)} · {t.effort} staff-days
+                </button>
+                <button
+                  class="link small"
+                  title={`Say no. They'll buy their own: +${t.shadowApps} unmanaged apps, board −${-TIER1.requestDeclineConfidence}.`}
+                  onClick={() => cmd({ type: 'declineRequest', uid: q.uid })}
+                >
+                  Decline
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 // ── left panel: the department ─────────────────────────────────────────────
 
 const CONTROL_LABEL: Record<SecurityControl, string> = {
@@ -374,6 +529,9 @@ export function LeftPanel({ ctx }: { ctx: Ctx }) {
   const r = ctx.game.rates;
   const hireErr = canHire(s);
   const contractErr = canContract(s);
+  const expandErr = canExpand(s);
+  const baseDesksFull = TIER1_SLOTS.filter((x) => x.type === 'it_desk' && !x.requires).every((x) => s.slots[x.id]);
+  const freeDeskSlot = TIER1_SLOTS.find((x) => x.type === 'it_desk' && !s.slots[x.id] && (!x.requires || s.flags[x.requires]));
   const cmd = (c: Parameters<typeof ctx.game.command>[0]) => {
     ctx.sfx.click();
     ctx.game.command(c);
@@ -428,11 +586,21 @@ export function LeftPanel({ ctx }: { ctx: Ctx }) {
         {hireErr && (
           <div class="hint">
             {hireErr}{' '}
-            {hireErr.startsWith('No free desk') && (
-              <button class="link" onClick={() => ctx.showSlot(TIER1_SLOTS.find((x) => x.type === 'it_desk' && !s.slots[x.id])?.id ?? 'it_desk_1')}>
+            {hireErr.startsWith('No free desk') && freeDeskSlot && (
+              <button class="link" onClick={() => ctx.showSlot(freeDeskSlot.id)}>
                 Show me →
               </button>
             )}
+            {hireErr.startsWith('No free desk') && !freeDeskSlot && !s.flags.annex && 'The IT area is full: expand it below.'}
+          </div>
+        )}
+        {baseDesksFull && !s.flags.annex && (
+          <div class="expand" id="expand-it">
+            <Tip tip="Facilities offers the corner between the corridor and the server closet: three more IT desk slots. You still buy the desks.">
+              <button class="btn small" disabled={!!expandErr} title={expandErr ?? ''} onClick={() => cmd({ type: 'expand' })}>
+                Expand the IT area (+3 desk slots) · {money(TIER1.annexCost)}
+              </button>
+            </Tip>
           </div>
         )}
         <Tip tip={`A remote contractor (an MSP) for ${TIER1.contractorDays} days: +${TIER1.contractorTicketsPerDay} tickets/day, no desk needed, no burnout. Costs ~1.8× a tech. Up to ${TIER1.contractorMax} at once.`}>
@@ -466,6 +634,12 @@ export function LeftPanel({ ctx }: { ctx: Ctx }) {
                 <tr class="minus">
                   <td>− project</td>
                   <td>{num(r.projectCapacity)}</td>
+                </tr>
+              )}
+              {r.requestActive && (
+                <tr class="minus">
+                  <td>− request</td>
+                  <td>{num(r.requestCapacity)}</td>
                 </tr>
               )}
               <tr class={`minus ${upkeepTone}`}>

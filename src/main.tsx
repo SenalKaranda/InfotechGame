@@ -50,6 +50,7 @@ function syncView(): void {
     itStaff: s.techs.length,
     bubbles: bubblesFor(s.backlog),
     filledSlots: filled,
+    flags: new Set(s.flags.annex ? ['annex'] : []),
     stress: Math.max(0, Math.min(1, (r.utilization - 0.6) / 0.6)),
     itNames: s.techs.map((t) => t.name),
   });

@@ -5,8 +5,9 @@ import type { PickInfo } from '../scene/scene';
 import type { SimEvent } from '../sim/step';
 import type { WorldView } from '../world/view';
 import { CardModal, MilestoneModal, OfflineModal, QbrModal, SettingsModal, WelcomeModal } from './modals';
-import { AdvisorBar, Chat, GoalsPanel, Inspector, LeftPanel, RoleTag, TopBar } from './panels';
+import { AdvisorBar, Chat, GoalsPanel, Inspector, LeftPanel, RequestsPanel, RoleTag, TopBar } from './panels';
 import { GOALS } from '../sim/goals';
+import { REQUEST } from '../content/requests';
 
 export interface Ctx {
   game: Game;
@@ -17,6 +18,8 @@ export interface Ctx {
   showSlot: (slotId: string) => void;
   /** Scroll the left panel to a project and flash it. */
   showProject: (id: string) => void;
+  /** Scroll any element into view by id and flash it. */
+  flash: (elementId: string) => void;
 }
 
 interface Toast {
@@ -45,8 +48,8 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
     view.focusOn(slot.x / 16, slot.y / 16);
     setSelected({ kind: 'slot', name: slot.label, ref: slot.id });
   };
-  const showProject = (id: string) => {
-    const el = document.getElementById(`proj-${id}`);
+  const flash = (elementId: string) => {
+    const el = document.getElementById(elementId);
     if (!el) return;
     sfx.click();
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -54,7 +57,8 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
     void el.offsetWidth; // restart the animation
     el.classList.toggle('flash', true);
   };
-  const ctx: Ctx = { game, view, sfx, refresh, showSlot, showProject };
+  const showProject = (id: string) => flash(`proj-${id}`);
+  const ctx: Ctx = { game, view, sfx, refresh, showSlot, showProject, flash };
   const [hover, setHover] = useState<PickInfo | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [floaters, setFloaters] = useState<Floater[]>([]);
@@ -65,10 +69,10 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
   const lastSpeed = useRef(1);
 
-  const toast = (text: string, kind: Toast['kind'] = 'info') => {
+  const toast = (text: string, kind: Toast['kind'] = 'info', ms = 3800) => {
     const id = nextId++;
     setToasts((t) => [...t.slice(-3), { id, text, kind }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3800);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), ms);
   };
   const floater = (text: string) => {
     const id = nextId++;
@@ -78,6 +82,20 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
 
   useEffect(() => {
     const iv = setInterval(refresh, 200);
+    // Slow-frame notice: nobody presses F3, so the game says so itself when it's struggling.
+    const fpsSamples: number[] = [];
+    let perfWarned = false;
+    const perfIv = setInterval(() => {
+      if (perfWarned || document.visibilityState !== 'visible' || !game.state.flags.welcomed) return;
+      fpsSamples.push(view.perf.fps);
+      if (fpsSamples.length > 12) fpsSamples.shift();
+      if (fpsSamples.length < 12) return;
+      const median = [...fpsSamples].sort((a, b) => a - b)[6];
+      if (median > 0 && median < 40) {
+        perfWarned = true;
+        toast(`The office is drawing at ~${Math.round(median)} fps. Settings → a bigger pixel size makes it lighter. F3 shows details.`, 'bad', 12000);
+      }
+    }, 1000);
     // One global tooltip for every [data-tip] element: CSS ::after tips get clipped by scrolling panels.
     let tipEl: Element | null = null;
     const onMove = (e: PointerEvent) => {
@@ -185,6 +203,22 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
           case 'contractEnd':
             toast(`${e.name}'s contract ended.`, 'info');
             break;
+          case 'request':
+            sfx.card();
+            toast(`New request from ${REQUEST[e.id].dept}: ${REQUEST[e.id].name}`, 'info');
+            break;
+          case 'requestDone':
+            sfx.milestone();
+            toast(`Delivered: ${REQUEST[e.id].name}. Growth +${Math.round(REQUEST[e.id].boost * 100)}% for good.`, 'good');
+            break;
+          case 'requestLapsed':
+            sfx.error();
+            toast(`${REQUEST[e.id].dept} gave up and bought their own. +${REQUEST[e.id].shadowApps} apps you didn't choose.`, 'bad');
+            break;
+          case 'expand':
+            sfx.cash();
+            toast('The IT area now has three more desk slots.', 'good');
+            break;
           case 'cardResolved':
             if (e.auto) toast('A decision was made for you (default option).', 'info');
             break;
@@ -223,6 +257,7 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
     window.addEventListener('keydown', onKey);
     return () => {
       clearInterval(iv);
+      clearInterval(perfIv);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('keydown', onKey);
     };
@@ -240,6 +275,7 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
       <LeftPanel ctx={ctx} />
       <div class="right-col">
         {selected ? <Inspector ctx={ctx} info={selected} onClose={() => setSelected(null)} /> : <GoalsPanel ctx={ctx} />}
+        {welcomed && <RequestsPanel ctx={ctx} />}
         <Chat ctx={ctx} />
       </div>
       {hover && !selected && (

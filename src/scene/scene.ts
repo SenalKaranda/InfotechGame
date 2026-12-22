@@ -2,7 +2,7 @@ import type { DrawItem, ShadowItem } from '../render/stackRenderer';
 import { CHARACTER_ROWS, IT_ROWS, ROW } from '../voxel/palette';
 import { VOX_PER_M } from '../voxel/model';
 import { WALL_H } from '../voxel/models';
-import { IT_LANE_X, IT_ZONE, type Layout, type PropDef, type SeatDef, type Waypoint } from './layout';
+import { ANNEX_ZONE, IT_LANE_X, IT_ZONE, type Layout, type PropDef, type SeatDef, type Waypoint } from './layout';
 import { puppetHeadTop, puppetParts, type Pose } from './puppet';
 
 /**
@@ -58,6 +58,8 @@ export interface SceneTargets {
   itStaff: number;
   bubbles: number;
   filledSlots: Set<string>;
+  /** Unlocked areas (e.g. 'annex'): conditional floors, props and slot markers. */
+  flags?: Set<string>;
   /** 0..1 how frantic things are; makes people move faster. */
   stress: number;
   /** Names of hired techs, in hiring order, so the 3D view and the roster agree. */
@@ -90,6 +92,7 @@ function nearestAisle(x: number): number {
 }
 
 function inIT(x: number, y: number): boolean {
+  if (x > ANNEX_ZONE.x0 * M && y > (ANNEX_ZONE.y0 + 0.6) * M && y < ANNEX_ZONE.y1 * M) return true;
   return x > IT_ZONE.x0 * M && y < (IT_ZONE.y1 - 0.6) * M;
 }
 
@@ -413,7 +416,9 @@ export class Scene {
   collect(time: number, items: DrawItem[], shadows: ShadowItem[], cameraForward: [number, number] = [0, 1]): void {
     const L = this.layout;
     const flagsFor = (id: number) => (id === this.selectedId ? 2 : id === this.hoverId ? 1 : 0);
-    for (const f of L.floors) items.push({ model: f.model, x: f.x, y: f.y, z: f.z, yaw: f.yaw, palRow: f.palRow });
+    const flags = this.targets.flags ?? new Set<string>();
+    const shown = (p: PropDef) => (!p.when || flags.has(p.when)) && (!p.unless || !flags.has(p.unless));
+    for (const f of L.floors) if (shown(f)) items.push({ model: f.model, x: f.x, y: f.y, z: f.z, yaw: f.yaw, palRow: f.palRow });
     L.walls.forEach((w, i) => items.push({ model: w.model, x: w.x, y: w.y, z: 0, yaw: w.yaw, maxLayer: Math.ceil(this.wallHeights[i]) }));
     for (const p of L.posts) {
       // A post is cut if any wall touching it is cut.
@@ -425,14 +430,14 @@ export class Scene {
     }
     const filled = this.targets.filledSlots;
     for (const p of L.props) {
-      if (p.slot && !filled.has(p.slot)) continue;
+      if ((p.slot && !filled.has(p.slot)) || !shown(p)) continue;
       const id = this.propPick.get(p)!;
       items.push({ model: p.model, x: p.x, y: p.y, z: p.z, yaw: p.yaw, palRow: this.rowFor(p), pickId: id, flags: flagsFor(id) });
       if (p.shadow) shadows.push({ x: p.x, y: p.y, rx: p.shadow[0], ry: p.shadow[1], alpha: p.shadow[2] });
     }
     if (this.visual.paperModel) items.push({ model: this.visual.paperModel, x: 20.2 * M, y: 2.1 * M, z: 12, yaw: 0.25, palRow: ROW.BASE });
     for (const s of L.slots) {
-      if (filled.has(s.id)) continue;
+      if (filled.has(s.id) || (s.requires && !flags.has(s.requires))) continue;
       const id = this.slotMarkerPick.get(s.id)!;
       items.push({ model: 'slot_marker', x: s.x, y: s.y, z: 0, yaw: s.yaw, palRow: ROW.BASE, pickId: id, flags: flagsFor(id) || 0 });
     }

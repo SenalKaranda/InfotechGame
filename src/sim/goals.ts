@@ -48,6 +48,15 @@ export const GOALS: Goal[] = [
     done: (s) => Object.values(s.projects).some((p) => p.done),
   },
   {
+    id: 'request',
+    text: 'Deliver a department\'s request',
+    hint: 'Requests (right side). Each one makes the company grow faster for good, and adds apps.',
+    praise: '',
+    reward: 1,
+    available: (s) => s.requests.nextUid > 1,
+    done: (s) => s.requests.delivered.length >= 1,
+  },
+  {
     id: 'qbr',
     text: 'Get through your first board review',
     hint: 'Every 90 days. The board checks SLA, uptime, CSAT and budget.',
@@ -81,6 +90,15 @@ export const GOALS: Goal[] = [
     reward: 2,
     available: (s) => !!s.flags.secAct,
     done: (s) => !!s.projects.backups?.done,
+  },
+  {
+    id: 'globex',
+    text: 'Win the Globex pilot',
+    hint: 'The first enterprise customer. Their security questionnaire needs MFA and tested backups.',
+    praise: '',
+    reward: 2,
+    available: (s) => s.requests.delivered.includes('globex') || s.requests.open.some((q) => q.id === 'globex'),
+    done: (s) => s.requests.delivered.includes('globex'),
   },
   {
     id: 'upkeep',

@@ -228,15 +228,18 @@ describe('KPI legibility', () => {
   });
 });
 
-describe('save v1 → v2 migration', () => {
+describe('save v1 → v2 → v3 migration', () => {
   it('adds the new systems to an old save', () => {
     const s = calm();
     const old = JSON.parse(serialize(s));
     old.v = 1;
-    for (const k of ['apps', 'contractors', 'nextContractorId', 'security', 'fiscal']) delete old.state[k];
+    for (const k of ['apps', 'contractors', 'nextContractorId', 'security', 'fiscal', 'requests']) delete old.state[k];
     for (const k of ['mfa', 'backups', 'patching', 'sso', 'consolidate']) delete old.state.projects[k];
+    for (const k of ['it_desk_4', 'it_desk_5', 'it_desk_6']) delete old.state.slots[k];
     const back = deserialize(JSON.stringify(old)).state;
-    expect(back.v).toBe(2);
+    expect(back.v).toBe(3);
+    expect(back.requests.open).toEqual([]);
+    expect(back.slots.it_desk_4).toBeNull();
     expect(back.apps).toBeCloseTo(TIER1.appsStart + TIER1.appsPerHire * (40 - TIER1.startHeadcount), 6);
     expect(back.contractors).toEqual([]);
     expect(back.projects.mfa).toEqual({ progress: 0, done: false });

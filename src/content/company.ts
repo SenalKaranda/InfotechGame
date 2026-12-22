@@ -92,6 +92,27 @@ export const TIER1 = {
   securityActHeadcount: 30,
   /** Incidents/day per unit of exposure and threat weight, before controls. */
   incidentBase: 0.012,
+
+  // ── department requests (D39): IT as the growth engine ──
+  requestStartHeadcount: 16,
+  /** Days between new requests: min + random × spread. */
+  requestEveryDays: 14,
+  requestEverySpread: 10,
+  requestMaxOpen: 3,
+  /** Share of your own team's time a request in progress takes (its own lane, next to projects). */
+  requestShare: 0.25,
+  /** Delivered requests also lift revenue per employee by this share of their growth boost. */
+  requestRevenueShare: 0.5,
+  /** Days a request waits before the department gives up and buys its own (shadow IT). */
+  requestLapseDays: 45,
+  /** Costs are quoted at 30 employees and scale with headcount from there. */
+  requestCostHeadcount: 30,
+  requestDeliverConfidence: 2,
+  requestDeclineConfidence: -1,
+  requestLapseConfidence: -3,
+
+  // ── IT area expansion (D40) ──
+  annexCost: 7500,
 };
 
 export interface SlotSpec {
@@ -99,6 +120,8 @@ export interface SlotSpec {
   type: SlotType;
   label: string;
   initial: string | null;
+  /** Locked until this flag is set (e.g. the IT area expansion). */
+  requires?: string;
 }
 
 /** Slots the tier-1 office offers. The scene layout must place every one of these. */
@@ -106,6 +129,9 @@ export const TIER1_SLOTS: SlotSpec[] = [
   { id: 'it_desk_1', type: 'it_desk', label: 'IT desk 1', initial: null },
   { id: 'it_desk_2', type: 'it_desk', label: 'IT desk 2', initial: null },
   { id: 'it_desk_3', type: 'it_desk', label: 'IT desk 3', initial: null },
+  { id: 'it_desk_4', type: 'it_desk', label: 'IT desk 4 (annex)', initial: null, requires: 'annex' },
+  { id: 'it_desk_5', type: 'it_desk', label: 'IT desk 5 (annex)', initial: null, requires: 'annex' },
+  { id: 'it_desk_6', type: 'it_desk', label: 'IT desk 6 (annex)', initial: null, requires: 'annex' },
   { id: 'rack_1', type: 'rack', label: 'Server closet: rack slot 1', initial: null },
   { id: 'rack_2', type: 'rack', label: 'Server closet: rack slot 2', initial: null },
   { id: 'utility_kitchen', type: 'utility', label: 'Kitchen: coffee', initial: 'drip_coffee' },

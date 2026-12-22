@@ -1,11 +1,12 @@
-import { BOARD, CEO, CONTRACT_LINES, CONTRACTOR_NAMES, FINANCE, FIX_LINES, HIRE_LINES, OUTAGE_LINES, QUIT_LINES, TECH_NAMES, TICKET_LINES, type TicketCategory } from '../content/chat';
+import { BOARD, CEO, CONTRACT_LINES, CONTRACTOR_NAMES, FINANCE, FIX_LINES, HIRE_LINES, OUTAGE_LINES, QUIT_LINES, REQUEST_LINES, TECH_NAMES, TICKET_LINES, type TicketCategory } from '../content/chat';
 import { TIER1, TIER1_SLOTS, TIME } from '../content/company';
 import { CARDS, CARD, SECURITY_CARDS, type CardOption, type Effects } from '../content/events';
 import { ITEM } from '../content/items';
-import { PROJECT } from '../content/projects';
+import { PROJECT, PROJECTS } from '../content/projects';
+import { REQUEST, REQUESTS } from '../content/requests';
 import { GOALS, goalAvailable, goalDone } from './goals';
 import { computeMods, computeRates, type Rates } from './rates';
-import { pickLine, random, type ChatMsg, type GameState, type QbrResult } from './state';
+import { activeRequest, pickLine, random, type ChatMsg, type GameState, type OpenRequest, type QbrResult } from './state';
 
 /** Transient events for SFX/visuals/toasts. Never stored in the save. */
 export type SimEvent =
@@ -28,6 +29,10 @@ export type SimEvent =
   | { type: 'swept'; amount: number }
   | { type: 'contractor'; name: string }
   | { type: 'contractEnd'; name: string }
+  | { type: 'request'; id: string }
+  | { type: 'requestDone'; id: string }
+  | { type: 'requestLapsed'; id: string }
+  | { type: 'expand' }
   | { type: 'error'; message: string };
 
 export interface StepOptions {
@@ -99,6 +104,9 @@ export type Command =
   | { type: 'letGo' }
   | { type: 'contract' }
   | { type: 'startProject'; id: string }
+  | { type: 'startRequest'; uid: number }
+  | { type: 'declineRequest'; uid: number }
+  | { type: 'expand' }
   | { type: 'personalFix' }
   | { type: 'chooseCard'; option: string }
   | { type: 'chooseQbr'; choice: 'honest' | 'spin' }
@@ -110,6 +118,7 @@ export function canBuy(s: GameState, slot: string, item: string): string | null 
   const spec = TIER1_SLOTS.find((x) => x.id === slot);
   if (!spec || !(slot in s.slots)) return 'Unknown slot.';
   if (spec.type !== it.slotType) return 'That doesn\'t go in this slot.';
+  if (spec.requires && !s.flags[spec.requires]) return 'Expand the IT area first.';
   const current = s.slots[slot];
   if (current === item) return 'Already installed.';
   if (current && ITEM[current].cost >= it.cost) return 'That would be a downgrade.';
@@ -139,6 +148,65 @@ export function canStartProject(s: GameState, id: string): string | null {
   if (p.requires && !s.projects[p.requires].done) return `Needs "${PROJECT[p.requires].name}" first.`;
   if (s.budget < p.cost) return 'Not enough budget.';
   return null;
+}
+
+/** Controls a request's customer asks for that you don't have yet. */
+export function missingControls(s: GameState, req: OpenRequest): string[] {
+  const t = REQUEST[req.id];
+  if (!t.needs) return [];
+  const controls = computeMods(s).controls;
+  return t.needs.filter((c) => !controls[c]);
+}
+
+/** Display names for the security controls, from the projects that provide them. */
+export function controlName(c: string): string {
+  return PROJECTS.find((p) => p.effects.control === c)?.name ?? c;
+}
+
+export function canStartRequest(s: GameState, uid: number): string | null {
+  const req = s.requests.open.find((x) => x.uid === uid);
+  if (!req) return 'That request is gone.';
+  if (s.requests.active !== null) return 'Finish the current request first (one at a time).';
+  const missing = missingControls(s, req);
+  if (missing.length) return `Their security questionnaire asks for: ${missing.map(controlName).join(', ')}.`;
+  if (s.budget < req.cost) return 'Not enough budget.';
+  return null;
+}
+
+export function canExpand(s: GameState): string | null {
+  if (s.flags.annex) return 'Already expanded.';
+  const base = TIER1_SLOTS.filter((x) => x.type === 'it_desk' && !x.requires);
+  if (base.some((x) => !s.slots[x.id])) return 'Fill the IT desks you have first.';
+  if (s.budget < TIER1.annexCost) return `Costs $${TIER1.annexCost.toLocaleString('en-US')}.`;
+  return null;
+}
+
+/** The department gives up: it buys its own tool (shadow IT, D39). */
+function refuseRequest(s: GameState, req: OpenRequest, how: 'lapse' | 'decline', out: SimEvent[]): void {
+  const t = REQUEST[req.id];
+  s.requests.open = s.requests.open.filter((x) => x.uid !== req.uid);
+  s.requests.refused.push(req.id);
+  s.apps += t.shadowApps;
+  setConfidence(s, s.confidence + (how === 'lapse' ? TIER1.requestLapseConfidence : TIER1.requestDeclineConfidence));
+  chat(s, t.from, pickLine(s, `req.${how}`, REQUEST_LINES[how]).replace('{name}', t.name), 'request');
+  if (how === 'lapse') out.push({ type: 'requestLapsed', id: req.id });
+}
+
+function spawnRequest(s: GameState, out: SimEvent[]): void {
+  const T = TIER1;
+  const R = s.requests;
+  const H = s.company.headcount;
+  const seen = new Set([...R.delivered, ...R.refused, ...R.open.map((x) => x.id)]);
+  const t = REQUESTS.find((x) => !seen.has(x.id) && x.minHeadcount <= H);
+  if (!t) {
+    R.nextAt = s.day + 5;
+    return;
+  }
+  const cost = Math.round((t.cost * Math.max(1, H / T.requestCostHeadcount)) / 100) * 100;
+  R.open.push({ uid: R.nextUid++, id: t.id, cost, arrived: s.day, expires: s.day + (t.lapseDays ?? T.requestLapseDays), progress: 0 });
+  R.nextAt = s.day + T.requestEveryDays + random(s) * T.requestEverySpread;
+  chat(s, t.from, t.ask, 'request');
+  out.push({ type: 'request', id: t.id });
 }
 
 export function optionAvailable(s: GameState, o: CardOption): boolean {
@@ -257,6 +325,28 @@ export function applyCommand(s: GameState, c: Command, out: SimEvent[]): void {
       s.activeProject = c.id;
       return;
     }
+    case 'startRequest': {
+      if (fail(canStartRequest(s, c.uid))) return;
+      const req = s.requests.open.find((x) => x.uid === c.uid)!;
+      s.budget -= req.cost;
+      s.requests.active = req.uid;
+      return;
+    }
+    case 'declineRequest': {
+      const req = s.requests.open.find((x) => x.uid === c.uid);
+      if (!req) return void fail('That request is gone.');
+      if (s.requests.active === req.uid) return void fail('Your team is already working on it.');
+      refuseRequest(s, req, 'decline', out);
+      return;
+    }
+    case 'expand': {
+      if (fail(canExpand(s))) return;
+      s.budget -= TIER1.annexCost;
+      s.flags.annex = true;
+      chat(s, 'CEO', CEO.annex, 'ceo');
+      out.push({ type: 'expand' });
+      return;
+    }
     case 'personalFix': {
       if (s.focus < 1) return void fail('You\'re out of focus. It regenerates over time.');
       if (s.backlog < 0.5) return void fail('Nothing in the queue. Enjoy it while it lasts.');
@@ -343,6 +433,22 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
   // so neglect hurts without spiralling forever (Standard mode is soft pressure, D16).
   if (r.upkeepDeferred > 0) s.techDebt += r.upkeepDeferred * T.deferredDebtPerDay * Math.max(0, 1 - s.techDebt) * dt;
 
+  // department requests run in their own lane, next to projects (D39)
+  const req = activeRequest(s);
+  if (req) {
+    const t = REQUEST[req.id];
+    req.progress += r.requestStaffDaysPerDay * dt;
+    if (req.progress >= t.effort) {
+      s.requests.active = null;
+      s.requests.open = s.requests.open.filter((x) => x.uid !== req.uid);
+      s.requests.delivered.push(req.id);
+      s.apps += t.apps;
+      setConfidence(s, s.confidence + T.requestDeliverConfidence);
+      chat(s, t.from, t.thanks, 'request');
+      out.push({ type: 'requestDone', id: req.id });
+    }
+  } else s.requests.active = null;
+
   // projects (project work competes with ticket work)
   if (s.activeProject) {
     const p = PROJECT[s.activeProject];
@@ -380,6 +486,16 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
     out.push({ type: 'contractEnd', name: c.name });
   }
   s.contractors = s.contractors.filter((x) => s.day < x.until);
+
+  // department requests (D39): arrive, wait, and lapse into shadow IT
+  if (s.flags.t_welcome && s.company.headcount >= T.requestStartHeadcount) {
+    for (const q of s.requests.open.filter((x) => s.day >= x.expires && s.requests.active !== x.uid)) refuseRequest(s, q, 'lapse', out);
+    if (s.day >= s.requests.nextAt && s.requests.open.length < T.requestMaxOpen) spawnRequest(s, out);
+    if (s.requests.nextUid > 1 && !s.flags.t_req) {
+      s.flags.t_req = true;
+      chat(s, 'CEO', CEO.requests, 'ceo');
+    }
+  }
 
   // money
   s.budget += (r.incomePerDay - r.expensePerDay) * dt;

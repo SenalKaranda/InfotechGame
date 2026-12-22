@@ -1,4 +1,4 @@
-import { TIER1 } from '../content/company';
+import { TIER1, TIER1_SLOTS } from '../content/company';
 import { PROJECTS } from '../content/projects';
 import { SAVE_VERSION, type GameState } from './state';
 
@@ -26,6 +26,12 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
       security: { incidents: 0, majorThisQuarter: 0 },
       fiscal: { warnedFor: -1, sweptTotal: 0 },
     };
+  },
+  // v3: department requests (D39) and the IT area expansion (D40).
+  2: (st) => {
+    const slots = st.slots as Record<string, string | null>;
+    for (const sl of TIER1_SLOTS) if (!(sl.id in slots)) slots[sl.id] = sl.initial;
+    return { ...st, requests: { open: [], active: null, nextUid: 1, nextAt: (st.day as number) + 5, delivered: [], refused: [] } };
   },
 };
 

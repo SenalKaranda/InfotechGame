@@ -22,6 +22,9 @@ export interface PropDef {
   shadow?: [rx: number, ry: number, alpha: number];
   /** Props that belong to a slot are only drawn when that slot is filled. */
   slot?: string;
+  /** Drawn only when this flag is set (e.g. 'annex'), or only while it isn't. */
+  when?: string;
+  unless?: string;
 }
 
 export interface SeatDef {
@@ -49,6 +52,8 @@ export interface SlotDef {
   y: number;
   yaw: number;
   label: string;
+  /** Hidden until this flag is set (the IT area expansion, D40). */
+  requires?: string;
 }
 
 export interface Waypoint {
@@ -105,6 +110,8 @@ function wallRun(walls: WallDef[], axis: 'x' | 'y', fixed: number, from: number,
  * open to the corridor. Characters inside leave through the lanes in `itExitPath`.
  */
 export const IT_ZONE = { x0: 15, x1: 22, y0: 0, y1: 7 };
+/** The IT annex (D40): the corner between the corridor and the server closet, once bought. */
+export const ANNEX_ZONE = { x0: 15, x1: 22, y0: 7, y1: 11 };
 /** Gap between the two rows of IT desks, used as the walkway out of the back row. */
 export const IT_LANE_X = 18.4;
 
@@ -117,8 +124,12 @@ export function buildStartupLayout(): Layout {
   for (let y = 0; y < D; y++)
     for (let x = 0; x < W; x++) {
       const isIT = x >= IT_ZONE.x0 && y < IT_ZONE.y1;
+      const isAnnex = x >= ANNEX_ZONE.x0 && y >= ANNEX_ZONE.y0 && y < ANNEX_ZONE.y1;
       const model = isCloset(x, y) ? 'floor_raised' : isKitchen(x, y) ? 'floor_lino' : isIT ? 'floor_it' : 'floor_carpet';
-      floors.push(prop(model, x + 0.5, y + 0.5, 0, -1, 'Floor'));
+      if (isAnnex) {
+        floors.push(prop('floor_carpet', x + 0.5, y + 0.5, 0, -1, 'Floor', { unless: 'annex' }));
+        floors.push(prop('floor_it', x + 0.5, y + 0.5, 0, -1, 'Floor', { when: 'annex' }));
+      } else floors.push(prop(model, x + 0.5, y + 0.5, 0, -1, 'Floor'));
     }
 
   // ── walls ──
@@ -181,6 +192,17 @@ export function buildStartupLayout(): Layout {
     props.push(...set.props);
     seats.push(set.seat);
   });
+
+  // ── IT annex (D40): three more desks facing north, a lane to the closet door at x 19.5 ──
+  const annexDesks: [number, number][] = [[16.0, 9.6], [17.5, 9.6], [21.0, 9.6]];
+  annexDesks.forEach(([x, y], i) => {
+    const id = `it_desk_${i + 4}`;
+    slots.push({ id, type: 'it_desk', x: x * M, y: (y + 0.5) * M, yaw: 0, label: `IT desk ${i + 4} (annex)`, requires: 'annex' });
+    const set = deskSet(x, y, 'north', 'it', `IT desk ${i + 4}`, id);
+    props.push(...set.props);
+    seats.push(set.seat);
+  });
+  for (const y of [8.25, 9.75]) props.push(prop('cubicle_wall', ANNEX_ZONE.x0, y, PI / 2, 0, 'Partition: IT annex', { when: 'annex' }));
 
   // ── server closet (NE) ──
   props.push(prop('rack', 20.6, 14.3, 0, 0, 'Rack 1', { shadow: [7, 8, 0.35], slot: 'rack_1' }));

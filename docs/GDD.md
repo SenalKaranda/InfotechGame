@@ -82,8 +82,14 @@ and 3×.
   - `blocked = min(0.6, backlog × 0.25 / H)`: each open ticket costs about a quarter of
     an employee-day per day *(tune)*.
 - **Revenue/day** `R = H × r × P`.
-- **Growth/day** `dH = H × g_tier × growthHealth`, where `growthHealth` maps P (and
-  board mood) to [−0.5, 1.5]. If IT is bad enough the company shrinks ("restructuring").
+- **Growth/day** `dH = g × service × board × (1 + enablement) × H × (1 − H/cap)`:
+  `service` maps productivity to [−0.5, 1.25], `board` = 0.7 + 0.6 × confidence/100,
+  `enablement` = Σ boosts of delivered department requests (D39). If IT is bad enough the
+  company shrinks ("restructuring"). Click the headcount in game for this breakdown.
+- **Department requests** (D39): departments ask IT for business tools. Delivering one
+  raises enablement for good (growth, and half as much revenue per head) and adds apps.
+  One runs at a time, in its own lane (25% of team time). Ignored ones lapse into shadow
+  IT. Enterprise deals need security controls first.
 - Each new hire generates **onboarding tickets** (laptop, accounts, access): 3 per hire
   *(tune)*, which automation reduces.
 
@@ -298,6 +304,9 @@ each one.
 | Utility | Coffee machine, whiteboard (runbooks+), plant, printer | Burnout recovery, small buffs, gags |
 | Security | Badge reader, camera, shredder | Posture, compliance (tier 3+) |
 
+**IT annex** (D40): once the three IT desks are full, $7,500 opens three more IT desk
+slots in the corner by the server closet.
+
 **Employee desks** (the "customers") fill automatically as headcount grows. They are
 visual only, and they host ticket bubbles.
 
@@ -449,6 +458,9 @@ and a sad printer grind. Music (muzak / elevator jazz satire) comes later.
 | MFA cuts account compromise risk by 99.2% | Meyer et al., Microsoft Research 2023 (arXiv 2305.00945) | High |
 | Ransomware in 44% of breaches overall, 88% of SMB breaches; third-party involvement 30% | Verizon DBIR 2025 (and its SMB snapshot) | Medium–high |
 | ~54% of ransomware victims restore from backups; ~49% pay | Sophos, State of Ransomware 2025 | Medium |
+| 63–87% of IT budget goes to "run" (by archetype); the classic split is 80:20 run:change | McKinsey, "Recalibrating technology budgets for the AI era" (2026) and its chart; ITPro | Medium |
+| Shadow IT: 41% of employees bought or built tech outside IT in 2022; forecast 75% by 2027 | Gartner, via CSO Online and TechTarget (primary Gartner release not checked) | Medium |
+| A missing security control loses enterprise deals | Vendor surveys only (figures unverified). Used as a mechanic, no number quoted | Low |
 
 Links:
 - https://www.brighttalk.com/resource/core/447335/benchmarking-roundup---summary-of-2023-service-and-support-benchmarks-v3_954461.pdf
@@ -463,3 +475,8 @@ Links:
 - https://arxiv.org/abs/2305.00945
 - https://www.verizon.com/business/resources/infographics/2025-dbir-smb-snapshot.pdf
 - https://www.sophos.com/en-us/press/press-releases/2025/06/nearly-half-companies-opt-pay-ransom-sophos-report-finds
+- https://www.mckinsey.com/capabilities/mckinsey-technology/our-insights/recalibrating-technology-budgets-for-the-ai-era
+- https://www.mckinsey.com/featured-insights/week-in-charts/balancing-tech-budgets-in-the-ai-era
+- https://www.itpro.com/strategy/21273/it-investment-still-about-keeping-the-lights-on
+- https://www.csoonline.com/article/3698277/shadow-it-is-increasing-and-so-are-the-associated-security-risks.html
+- https://www.techtarget.com/it-strategy/tip/What-are-the-pros-and-cons-of-shadow-IT

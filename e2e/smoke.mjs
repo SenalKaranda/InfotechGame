@@ -188,6 +188,48 @@ await page.evaluate((keep) => {
   delete s.flags.secAct;
 }, saved);
 
+// Department requests (D39): the panel shows one, Start works, and the headcount explains growth.
+await page.evaluate(() => {
+  const s = window.__game.state;
+  s.requests.open = [{ uid: 90, id: 'crm', cost: 800, arrived: s.day, expires: s.day + 40, progress: 0 }];
+  s.requests.active = null;
+  s.requests.nextAt = 1e9;
+  s.budget = Math.max(s.budget, 5000);
+  window.__game.command({ type: 'setSpeed', speed: 0 });
+});
+await page.waitForTimeout(450);
+const reqCards = await page.locator('.requests [data-request="crm"]').count();
+await page.locator('#req-90 .btn').click();
+await page.waitForTimeout(250);
+const activeReq = await page.evaluate(() => window.__game.state.requests.active);
+check('a department request shows in Requests, and Start puts the team on it', reqCards === 1 && activeReq === 90, `cards ${reqCards}, active ${activeReq}`);
+await page.locator('[data-kpi="growth"]').click();
+await page.waitForTimeout(250);
+const growthText = (await page.locator('[data-detail="growth"]').textContent().catch(() => '')) ?? '';
+await shot('05d-growth');
+check('clicking the headcount explains growth, including business enablement', /Business enablement/.test(growthText) && /Room to grow/.test(growthText), growthText.slice(0, 120));
+await page.mouse.click(720, 640);
+
+// IT area expansion (D40): fill the three desks, expand, and the annex slots open.
+await page.evaluate(() => {
+  const s = window.__game.state;
+  for (const id of ['it_desk_1', 'it_desk_2', 'it_desk_3']) s.slots[id] ??= 'standard_desk';
+  s.budget = Math.max(s.budget, 12000);
+});
+await page.waitForTimeout(450);
+await page.locator('#expand-it .btn').click();
+await page.waitForTimeout(250);
+const annex = await page.evaluate(() => ({ flag: !!window.__game.state.flags.annex }));
+await page.evaluate(() => window.__game.command({ type: 'buyItem', slot: 'it_desk_4', item: 'folding_table' }));
+const desk4 = await page.evaluate(() => window.__game.state.slots.it_desk_4);
+check('expanding the IT area unlocks the annex desk slots', annex.flag && desk4 === 'folding_table', JSON.stringify({ ...annex, desk4 }));
+await shot('05e-annex');
+await page.evaluate(() => {
+  const s = window.__game.state;
+  s.requests.open = [];
+  s.requests.active = null;
+});
+
 // Settings: pixel scale persists.
 await page.click('.icon-btn[title="Settings"]');
 await page.waitForSelector('.settings');
