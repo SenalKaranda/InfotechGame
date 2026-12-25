@@ -4,7 +4,7 @@ import type { Game } from '../game/controller';
 import type { PickInfo } from '../scene/scene';
 import type { SimEvent } from '../sim/step';
 import type { WorldView } from '../world/view';
-import { CardModal, MilestoneModal, OfflineModal, QbrModal, SettingsModal, WelcomeModal } from './modals';
+import { CardModal, LoadProblemModal, MilestoneModal, OfflineModal, QbrModal, SettingsModal, WelcomeModal } from './modals';
 import { AdvisorBar, Chat, GoalsPanel, Inspector, LeftPanel, openDrill, RequestsPanel, RoleTag, TopBar } from './panels';
 import { GOALS } from '../sim/goals';
 import { askNames } from '../sim/step';
@@ -71,6 +71,14 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
   const [settings, setSettings] = useState(false);
   const [perf, setPerf] = useState(false);
   const [offline, setOffline] = useState(game.offlineReport);
+  const [loadProblem, setLoadProblem] = useState(game.loadProblem);
+  // The tab came back after being hidden (R4a): show what happened, like any absence.
+  useEffect(() => game.onOffline((r) => setOffline(r)), []);
+  // Escape and the inspector's close button clear the 3D highlight too (R19).
+  const closeInspector = () => {
+    setSelected(null);
+    view.scene.selectedId = 0;
+  };
   const mouse = useRef({ x: 0, y: 0 });
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
   const lastSpeed = useRef(1);
@@ -262,7 +270,7 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
         e.preventDefault();
         setPerf((p) => !p);
       } else if (e.key === 'Escape') {
-        setSelected(null);
+        closeInspector();
         setSettings(false);
       }
     };
@@ -278,6 +286,11 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
   const s = game.state;
   const welcomed = !!s.flags.welcomed;
   const showMilestone = s.flags.seriesA && !s.flags.milestoneSeen;
+  // Full-screen screens stop the clock while they're open (R5).
+  game.hold('settings', settings);
+  game.hold('offline', welcomed && !!offline);
+  game.hold('milestone', welcomed && !offline && showMilestone);
+  game.hold('loadProblem', !!loadProblem);
   const p = view.perf;
 
   return (
@@ -296,7 +309,7 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
       </div>
       <LeftPanel ctx={ctx} />
       <div class="right-col">
-        {selected ? <Inspector ctx={ctx} info={selected} onClose={() => setSelected(null)} /> : <GoalsPanel ctx={ctx} />}
+        {selected ? <Inspector ctx={ctx} info={selected} onClose={closeInspector} /> : <GoalsPanel ctx={ctx} />}
         {welcomed && <RequestsPanel ctx={ctx} />}
         <Chat ctx={ctx} />
       </div>
@@ -341,6 +354,7 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
         />
       )}
       {settings && <SettingsModal ctx={ctx} onClose={() => setSettings(false)} />}
+      {loadProblem && <LoadProblemModal problem={loadProblem} onClose={() => setLoadProblem(null)} />}
       {perf && (
         <div class="perf">
           {`${p.fps.toFixed(0)} fps · ${p.frameMs.toFixed(1)} ms cpu\n${p.instances} objects · ${p.slices} slices · sub ${p.sub} · ${p.drawCalls} calls\ntarget ${p.target} · bake ${p.bakeMs.toFixed(0)} ms`}

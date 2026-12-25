@@ -1,10 +1,13 @@
 import { useState } from 'preact/hooks';
-import { TIER1 } from '../content/company';
+import { TIER1, TIME } from '../content/company';
+import type { LoadProblem } from '../game/controller';
+import { SAVE_KEY } from '../sim/save';
 import { CARD } from '../content/events';
 import type { OfflineReport } from '../sim/offline';
 import { store } from '../game/storage';
 import { exportString, importString } from '../sim/save';
 import { calendar } from '../sim/state';
+import { optionHint } from '../sim/hints';
 import { askNames, optionAvailable } from '../sim/step';
 import { setReduceMotion } from '../world/motion';
 import { money, pct } from './format';
@@ -35,7 +38,7 @@ export function CardModal({ ctx }: { ctx: Ctx }) {
               }}
             >
               <b>{o.label}</b>
-              <span class="small">{o.hint}</span>
+              <span class="small">{optionHint(o, s)}</span>
               {o.isDefault && <span class="small muted">Default if you don't decide</span>}
             </button>
           );
@@ -76,6 +79,7 @@ export function QbrModal({ ctx }: { ctx: Ctx }) {
           Quarterly Business Review · Y{cal.year} Q{cal.quarter}
         </div>
         <h2>The board will see you now</h2>
+        <QbrTimer ctx={ctx} />
         <table>
           <thead>
             <tr>
@@ -169,6 +173,55 @@ export function WelcomeModal({ ctx, onStart }: { ctx: Ctx; onStart: () => void }
   );
 }
 
+/** How long until the board hears it honestly (R5). Timers run in real seconds at any speed. */
+function QbrTimer({ ctx }: { ctx: Ctx }) {
+  const q = ctx.game.state.qbr.pending;
+  if (!q) return null;
+  const secs = Math.max(0, Math.ceil((q.deadline - ctx.game.state.day) * TIME.secondsPerDay));
+  return (
+    <p class="small muted qbr-timer" id="qbr-timer">
+      If you don't choose in <b>{secs} s</b>, you present the numbers honestly.
+    </p>
+  );
+}
+
+/** The save couldn't be loaded (R2): say what happened, and keep the broken save for a bug report. */
+export function LoadProblemModal({ problem, onClose }: { problem: LoadProblem; onClose: () => void }) {
+  const [msg, setMsg] = useState('');
+  return (
+    <div class="modal-backdrop">
+      <div class="modal" role="dialog" aria-label="Your save couldn't be loaded">
+        <h2>Your save couldn't be loaded</h2>
+        <p>
+          {problem.kind === 'backup'
+            ? 'It was damaged, so the game restored your last good backup. You may have lost the last few minutes.'
+            : 'It was damaged and there was no backup, so this is a new game.'}
+        </p>
+        <p class="small muted">The damaged save is kept. Copy it if you want to report the problem: {problem.message}</p>
+        <div class="row">
+          <button class="btn" onClick={onClose}>
+            Continue
+          </button>
+          <button
+            class="btn small"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(store?.getItem(`${SAVE_KEY}.corrupt`) ?? "");
+                setMsg('Copied.');
+              } catch {
+                setMsg('Copying was blocked by the browser.');
+              }
+            }}
+          >
+            Copy the damaged save
+          </button>
+          {msg && <span class="small muted">{msg}</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function OfflineModal({ report, onClose }: { report: OfflineReport; onClose: () => void }) {
   const hours = report.awaySeconds / 3600;
   return (
@@ -177,7 +230,7 @@ export function OfflineModal({ report, onClose }: { report: OfflineReport; onClo
         <div class="card-from">Inbox · 1 unread · RE: RE: RE: While you were out</div>
         <h2>While you were out</h2>
         <p class="small muted">
-          You were away {hours < 1 ? `${Math.round(hours * 60)} minutes` : `${hours.toFixed(1)} hours`}. Things kept going without you, at about a fifth of the pace (offline progress is deliberately weak).
+          You were away {hours < 1 ? `${Math.round(hours * 60)} minutes` : `${hours.toFixed(1)} hours`}. Things kept going without you at about a fifth of the pace, for at most {TIME.offlineMaxDays} game days. Nobody quits while you're away, and at most {TIME.offlineMaxCards} decisions get their default answer.
         </p>
         <ul>
           <li>
@@ -229,14 +282,25 @@ export function MilestoneModal({ ctx, onClose }: { ctx: Ctx; onClose: () => void
         <ul class="small">
           <li>Tickets resolved: {Math.round(s.resolvedTotal)}</li>
           <li>Automation: {s.automation}% · Outages: {s.outage.count} · QBRs: {s.qbr.history.length}</li>
-          <li>Integrity: {s.integrity >= 0 ? '+' : ''}{s.integrity} (it will matter later)</li>
+          <li>Integrity: {s.integrity >= 0 ? '+' : ''}{s.integrity} (it doesn't affect anything yet)</li>
         </ul>
         <p class="small muted">
-          This is the end of the core slice. The rest of tier 1 (to 150 employees), offline tuning, named leads and the job-change prestige arrive in M3. You can keep playing as a sandbox.
+          This is as far as this build goes. The company stops growing here: the next office and the rest of tier 1 aren't built yet. Keep playing to tidy up (nothing will collapse), or start a new run and try to beat {minutes.toFixed(0)} minutes.
         </p>
-        <button class="btn primary" onClick={onClose}>
-          Keep going
-        </button>
+        <div class="row">
+          <button
+            class="btn primary"
+            onClick={() => {
+              ctx.game.reset(s.mode);
+              ctx.refresh();
+            }}
+          >
+            Start a new run
+          </button>
+          <button class="btn" onClick={onClose}>
+            Keep playing here
+          </button>
+        </div>
       </div>
     </div>
   );

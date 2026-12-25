@@ -94,7 +94,7 @@ export const GOALS: Goal[] = [
   {
     id: 'globex',
     text: 'Win the Globex pilot',
-    hint: 'The first enterprise customer. Their security questionnaire needs MFA and tested backups.',
+    hint: 'The first enterprise customer. Their security questionnaire needs MFA.',
     praise: '',
     reward: 2,
     available: (s) => s.requests.delivered.includes('globex') || s.requests.open.some((q) => q.id === 'globex'),

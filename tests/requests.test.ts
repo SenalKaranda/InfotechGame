@@ -4,6 +4,7 @@ import { CARD, SECURITY_CARDS } from '../src/content/events';
 import { PROJECTS } from '../src/content/projects';
 import { REQUEST, REQUESTS } from '../src/content/requests';
 import { advise } from '../src/sim/advisor';
+import { optionHint } from '../src/sim/hints';
 import { GOALS } from '../src/sim/goals';
 import { computeRates } from '../src/sim/rates';
 import { deserialize, serialize } from '../src/sim/save';
@@ -269,16 +270,16 @@ describe('breach fallout (D42): security pays in growth', () => {
     expect(s.chat.at(-2)?.kind).toBe('request');
     expect(computeRates(s).growthPerDay).toBeCloseTo(g0 * 0.8, 4);
     const opt = CARD.account_takeover.options.find((o) => o.id === 'contain')!;
-    expect(opt.hint).toMatch(/growth −20%/);
+    expect(optionHint(opt, s)).toMatch(/growth −20%/);
   });
 
   it('every option that costs trust says so in its hint (no hidden gotchas)', () => {
     for (const c of SECURITY_CARDS) {
       for (const o of c.options) {
         const f = o.effects.fallout ?? 0;
-        if (f > 0) expect(o.hint, `${c.id}/${o.id}`).toContain(`growth −${Math.round(f * 100)}%`);
+        if (f > 0) expect(optionHint(o), `${c.id}/${o.id}`).toContain(`growth −${Math.round(f * 100)}%`);
         const rf = o.risk?.effects.fallout ?? 0;
-        if (rf > 0) expect(o.hint, `${c.id}/${o.id} risk`).toContain(`growth −${Math.round(rf * 100)}%`);
+        if (rf > 0) expect(optionHint(o), `${c.id}/${o.id} risk`).toContain(`growth −${Math.round(rf * 100)}%`);
       }
     }
   });

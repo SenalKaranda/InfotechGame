@@ -7,6 +7,8 @@ import { applyCommand, step, type Command, type SimEvent } from '../sim/step';
 import { store } from './storage';
 
 export type EventListener = (events: SimEvent[]) => void;
+export type LoadProblem = { kind: 'backup' | 'fresh'; message: string };
+const BAK = `${SAVE_KEY}.bak`;
 
 /**
  * Runtime wrapper around the pure sim: fixed-step clock, commands, autosave,
@@ -16,9 +18,14 @@ export class Game {
   state: GameState;
   rates: Rates;
   offlineReport: OfflineReport | null = null;
+  /** Set when the save couldn't be loaded and a backup or a fresh game was used instead (R2). */
+  loadProblem: LoadProblem | null = null;
   isNew = false;
   private acc = 0;
   private listeners: EventListener[] = [];
+  private offlineListeners: ((r: OfflineReport) => void)[] = [];
+  /** Full-screen screens that stop the clock while open (R5). */
+  private holds = new Set<string>();
   private saveTimer = 0;
   private pending: SimEvent[] = [];
 
@@ -42,11 +49,24 @@ export class Game {
     const raw = this.storage?.getItem(SAVE_KEY);
     if (!raw) return null;
     try {
-      return deserialize(raw);
+      const ok = deserialize(raw);
+      this.storage?.setItem(BAK, raw); // it loaded, so it's the last good save
+      return ok;
     } catch (e) {
-      // Keep the broken save for bug reports instead of silently overwriting it.
+      // Keep the broken save for bug reports instead of silently overwriting it, then try the backup.
       this.storage?.setItem(`${SAVE_KEY}.corrupt`, raw);
-      console.error('Save could not be loaded; starting fresh.', e);
+      console.error('Save could not be loaded.', e);
+      const bak = this.storage?.getItem(BAK);
+      if (bak) {
+        try {
+          const ok = deserialize(bak);
+          this.loadProblem = { kind: 'backup', message: (e as Error).message };
+          return ok;
+        } catch {
+          /* fall through to a fresh game */
+        }
+      }
+      this.loadProblem = { kind: 'fresh', message: (e as Error).message };
       return null;
     }
   }
@@ -66,10 +86,44 @@ export class Game {
     this.save();
   }
 
+  /** Swap in an imported game. Everything that can fail happens before the current game is touched (R2). */
   replaceState(s: GameState): void {
+    const rates = computeRates(s);
+    const prev = this.storage?.getItem(SAVE_KEY);
+    if (prev) this.storage?.setItem(BAK, prev);
     this.state = s;
+    this.rates = rates;
+    this.save();
+  }
+
+  /** Stop the clock while a full-screen screen is open (R5). */
+  hold(id: string, on: boolean): void {
+    if (on) this.holds.add(id);
+    else this.holds.delete(id);
+  }
+
+  get held(): boolean {
+    return this.holds.size > 0;
+  }
+
+  onOffline(fn: (r: OfflineReport) => void): void {
+    this.offlineListeners.push(fn);
+  }
+
+  /**
+   * The tab was hidden for a while (R4a). Browsers stop animation frames in hidden tabs,
+   * so run the time through the same capped catch-up as being away.
+   */
+  resume(awaySeconds: number): OfflineReport | null {
+    const s = this.state;
+    if (!s.flags.welcomed || s.speed === 0 || this.held) return null;
+    const rep = catchUp(s, awaySeconds);
+    if (!rep) return null;
+    this.acc = 0;
     this.rates = computeRates(s);
     this.save();
+    for (const f of this.offlineListeners) f(rep);
+    return rep;
   }
 
   onEvents(fn: EventListener): void {
@@ -91,6 +145,7 @@ export class Game {
   /** Advance by real seconds. */
   tick(realDt: number): void {
     const s = this.state;
+    if (this.held) return;
     this.acc += (realDt * s.speed) / TIME.secondsPerDay;
     let steps = 0;
     this.pending.length = 0;

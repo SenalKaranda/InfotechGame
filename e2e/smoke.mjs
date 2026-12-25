@@ -294,6 +294,59 @@ check('no welcome modal after reload', (await page.locator('.welcome').count()) 
   check('hovering you says IT Manager; label clears when the camera moves away', /IT Manager/.test(before) && !/IT Manager/.test(after), `before "${before}", after "${after}"`);
 }
 
+// ── Approved review fixes (R2, R4a, R5, R19) ──
+await page.evaluate(() => { const s = window.__game.state; s.card = null; s.qbr.pending = null; window.__game.command({ type: 'setSpeed', speed: 3 }); });
+// R5: full-screen settings stop the clock.
+await page.click('button[title=Settings]');
+await page.waitForSelector('.modal.settings');
+const dayA = await page.evaluate(() => window.__game.state.day);
+await page.waitForTimeout(1500);
+const dayB = await page.evaluate(() => window.__game.state.day);
+check('settings stops the clock (R5)', dayB === dayA, `day ${dayA} -> ${dayB}`);
+// R2: a malformed import is refused and the game carries on.
+await page.fill('.modal.settings textarea', btoa(JSON.stringify({ v: 5, savedAt: 0, state: {} })));
+await page.getByRole('button', { name: 'Import' }).click();
+await page.waitForTimeout(300);
+const importMsg = (await page.locator('.modal.settings').textContent()) ?? '';
+const stillOk = await page.evaluate(() => typeof window.__game.state.company?.headcount === 'number');
+check('a malformed import is refused and the live game is untouched (R2)', /Import failed/.test(importMsg) && stillOk, importMsg.slice(-80));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
+const dayC = await page.evaluate(() => window.__game.state.day);
+await page.waitForTimeout(800);
+const dayD = await page.evaluate(() => window.__game.state.day);
+check('the clock runs again after settings closes', dayD > dayC, `day ${dayC} -> ${dayD}`);
+// R5: the board review shows how long you have, in real seconds, at 3×.
+await page.evaluate(() => { const s = window.__game.state; s.day = s.qbr.next - 0.02; });
+await page.waitForSelector('#qbr-timer', { timeout: 8000 }).catch(() => {});
+const qt1 = Number(((await page.locator("#qbr-timer").textContent().catch(() => '')) ?? '').match(/(\d+) s/)?.[1] ?? NaN);
+await page.waitForTimeout(3000);
+const qt2 = Number(((await page.locator("#qbr-timer").textContent().catch(() => '')) ?? '').match(/(\d+) s/)?.[1] ?? NaN);
+check("the review countdown runs in real seconds at 3× (R5)", qt1 >= 20 && qt1 - qt2 >= 2 && qt1 - qt2 <= 4, `${qt1}s -> ${qt2}s`);
+await page.evaluate(() => window.__game.command({ type: 'chooseQbr', choice: 'honest' }));
+// R4a: a hidden tab catches up when it comes back.
+const dayE = await page.evaluate(() => window.__game.state.day);
+await page.evaluate(() => {
+  Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+  document.dispatchEvent(new Event('visibilitychange'));
+  const real = Date.now;
+  Date.now = () => real() + 10 * 60 * 1000; // ten minutes later
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+  document.dispatchEvent(new Event('visibilitychange'));
+  Date.now = real;
+});
+await page.waitForTimeout(400);
+const dayF = await page.evaluate(() => window.__game.state.day);
+const outShown = (await page.locator('[aria-label="While you were out"]').count()) === 1;
+check('a hidden tab catches up when it comes back (R4a)', dayF - dayE > 15 && outShown, `+${(dayF - dayE).toFixed(1)} days, report ${outShown}`);
+await page.locator('[aria-label="While you were out"] .btn').first().click().catch(() => {});
+// R19: Escape clears the 3D selection as well as the inspector.
+await page.evaluate(() => { window.__view.scene.selectedId = 5; });
+await page.keyboard.press('Escape');
+const sel = await page.evaluate(() => window.__view.scene.selectedId);
+check('Escape clears the 3D selection (R19)', sel === 0, `selectedId ${sel}`);
+await page.evaluate(() => window.__game.command({ type: 'setSpeed', speed: 0 }));
+
 // Sandboxed frames and some private modes throw on localStorage access: the game must still boot and run.
 const blocked = await browser.newPage({ viewport: { width: 1440, height: 860 } });
 const blockedErrors = [];

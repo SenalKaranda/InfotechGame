@@ -40,6 +40,8 @@ export type SimEvent =
 export interface StepOptions {
   /** Offline catch-up: cards and QBRs resolve immediately with defaults (GDD §12). */
   offline?: boolean;
+  /** Offline catch-up has used up its default decisions (R1): no new cards. */
+  noNewCards?: boolean;
 }
 
 const CHAT_MAX = 60;
@@ -91,8 +93,13 @@ function setConfidence(s: GameState, c: number): void {
 }
 
 function startOutage(s: GameState, days: number, out: SimEvent[]): void {
-  if (s.outage.remaining > 0) return;
-  s.outage.remaining = days * computeMods(s).outageLength * (1 + s.techDebt);
+  const length = days * computeMods(s).outageLength * (1 + s.techDebt);
+  // Already down (R8): a longer outage extends this one instead of vanishing.
+  if (s.outage.remaining > 0) {
+    s.outage.remaining = Math.max(s.outage.remaining, length);
+    return;
+  }
+  s.outage.remaining = length;
   s.outage.count++;
   s.backlog += s.company.headcount * TIER1.outageTicketStorm;
   for (let i = 0; i < 2; i++) chat(s, userName(s), pickLine(s, 'outage', OUTAGE_LINES), 'outage');
@@ -428,16 +435,22 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
   const T = TIER1;
   const r = computeRates(s);
   const H0 = s.company.headcount;
+  const peak0 = s.company.peakHeadcount;
 
   // growth: new people bring new apps (D35)
   s.company.headcount = Math.max(8, H0 + r.growthPerDay * dt);
+  // O3a: this build ends at Series A. The company stops growing there until the next office exists,
+  // so "keep playing" can't run it past the content into a collapse.
+  if (s.flags.seriesA) s.company.headcount = Math.min(s.company.headcount, Math.max(H0, T.milestoneHeadcount));
   // breach fallout fades as customers forget (D42)
   if (s.security.fallout > 0) {
     s.security.fallout *= Math.exp(-dt / T.falloutDecayDays);
     if (s.security.fallout < 0.005) s.security.fallout = 0;
   }
-  s.company.peakHeadcount = Math.max(s.company.peakHeadcount, s.company.headcount);
-  if (r.growthPerDay > 0) s.apps += r.growthPerDay * dt * T.appsPerHire * r.mods.appGrowth;
+  // Only people above the company's peak bring apps (R9): rehiring after a shrink doesn't pile on more.
+  const newPeople = Math.max(0, s.company.headcount - Math.max(H0, peak0));
+  s.company.peakHeadcount = Math.max(peak0, s.company.headcount);
+  if (newPeople > 0) s.apps += newPeople * T.appsPerHire * r.mods.appGrowth;
 
   // tickets in
   const created = r.inflowPerDay * dt;
@@ -525,7 +538,7 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
   if (r.utilization > 0.85) s.burnout += (r.utilization - 0.85) * 60 * dt;
   else if (r.utilization < 0.7) s.burnout -= (0.7 - r.utilization) * 25 * r.burnoutRecovery * dt;
   s.burnout = Math.min(100, Math.max(0, s.burnout));
-  if (s.burnout > 80 && s.techs.length && random(s) < 0.03 * dt) {
+  if (!opts.offline && s.burnout > 80 && s.techs.length && random(s) < 0.03 * dt) {
     const quitter = s.techs.splice(Math.floor(random(s) * s.techs.length), 1)[0];
     s.burnout -= 10;
     chat(s, 'HR', pickLine(s, 'quit', QUIT_LINES).replace('{name}', quitter.name), 'system');
@@ -556,10 +569,18 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
 
   s.day += dt;
 
+  // Decision timers run in real seconds (R5): at 2× or 3× they stretch in game days,
+  // and a card waits while the board review is on screen.
+  if (!opts.offline) {
+    const stretch = 1 - 1 / Math.max(1, s.speed);
+    if (s.card) s.card.deadline += s.qbr.pending ? dt : dt * stretch;
+    if (s.qbr.pending) s.qbr.pending.deadline += dt * stretch;
+  }
+
   // crisis cards
   if (s.card) {
     if (opts.offline || s.day >= s.card.deadline) resolveCard(s, null, true, out);
-  } else if (r.securityActive && random(s) < r.incidentPerDay * dt) {
+  } else if (!opts.noNewCards && r.securityActive && random(s) < r.incidentPerDay * dt) {
     // Security incidents (D37): which one is weighted by your controls.
     const eligible = SECURITY_CARDS.filter((c) => (r.incidentWeights[c.id] ?? 0) > 0 && (s.cardCooldowns[c.id] ?? 0) <= s.day);
     const total = eligible.reduce((a, c) => a + r.incidentWeights[c.id], 0);
@@ -574,7 +595,7 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
         break;
       }
     }
-  } else if (s.day > 12 && random(s) < dt / 18) {
+  } else if (!opts.noNewCards && s.day > 12 && random(s) < dt / 18) {
     const eligible = CARDS.filter(
       (c) => (c.minDay ?? 0) <= s.day && (c.minHeadcount ?? 0) <= s.company.headcount && (s.cardCooldowns[c.id] ?? 0) <= s.day,
     );
