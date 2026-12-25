@@ -15,6 +15,8 @@ export class Camera {
   readonly view: Mat4 = new Float32Array(16);
   readonly proj: Mat4 = new Float32Array(16);
   readonly viewProj: Mat4 = new Float32Array(16);
+  /** Sub-pixel shift applied by the pixel-grid snap, in voxels along screen right / up. */
+  private snap: [number, number] = [0, 0];
 
   /** Horizontal unit vector the camera looks along. */
   forward(): [number, number] {
@@ -51,8 +53,9 @@ export class Camera {
     // Snap the world grid to target pixels so panning doesn't crawl (TECH §3.3).
     const sx = v[12] * this.zoom + widthPx / 2;
     const sy = v[13] * this.zoom + heightPx / 2;
-    v[12] += (Math.round(sx) - sx) / this.zoom;
-    v[13] += (Math.round(sy) - sy) / this.zoom;
+    this.snap = [(Math.round(sx) - sx) / this.zoom, (Math.round(sy) - sy) / this.zoom];
+    v[12] += this.snap[0];
+    v[13] += this.snap[1];
 
     const hw = widthPx / (2 * this.zoom);
     const hh = heightPx / (2 * this.zoom);
@@ -66,6 +69,30 @@ export class Camera {
     p[14] = -(far + near) / (far - near);
     p[15] = 1;
     mul(this.viewProj, p, v);
+  }
+
+  /**
+   * Where target pixels land on the horizontal plane at height z: the world xy under pixel
+   * (0, 0) (bottom-left) and the world step per pixel right and per pixel up. Orthographic,
+   * so it is affine. Call after update().
+   */
+  groundMap(z: number, widthPx: number, heightPx: number): { origin: [number, number]; dx: [number, number]; dy: [number, number] } {
+    const [fx, fy] = this.forward();
+    const [rx, ry] = this.right();
+    const se = Math.sin(this.elevation);
+    const ce = Math.cos(this.elevation);
+    const k = 1 / this.zoom;
+    const dx: [number, number] = [rx * k, ry * k];
+    const dy: [number, number] = [(fx * k) / se, (fy * k) / se];
+    // Screen centre looks at the target (at z = 0), minus the snap, slid along the view ray to z.
+    const a = -widthPx / 2 - this.snap[0] * this.zoom;
+    const b = -heightPx / 2 - this.snap[1] * this.zoom;
+    const slide = (-z * ce) / se;
+    return {
+      origin: [this.targetX + dx[0] * a + dy[0] * b + fx * slide, this.targetY + dx[1] * a + dy[1] * b + fy * slide],
+      dx,
+      dy,
+    };
   }
 
   /** Convert a screen-space drag (render-target px) into a world-space pan. */

@@ -10,6 +10,8 @@ export type { SlotType };
  */
 const M = VOX_PER_M;
 const PI = Math.PI;
+/** How far the floor slab sticks out past the outer walls, in voxels. */
+export const SLAB_RIM = 8;
 
 export interface PropDef {
   model: string;
@@ -19,7 +21,6 @@ export interface PropDef {
   yaw: number;
   palRow: number;
   name: string;
-  shadow?: [rx: number, ry: number, alpha: number];
   /** Props that belong to a slot are only drawn when that slot is filled. */
   slot?: string;
   /** Drawn only when this flag is set (e.g. 'annex'), or only while it isn't. */
@@ -87,11 +88,11 @@ function deskSet(xm: number, ym: number, facing: 'north' | 'south', kind: SeatDe
   const sitterYaw = facing === 'north' ? PI : 0;
   const extra = slot ? { slot } : {};
   const props: PropDef[] = [
-    prop('desk', xm, ym, deskYaw, 0, name, { shadow: [13, 7, 0.32], ...extra }),
+    prop('desk', xm, ym, deskYaw, 0, name, extra),
     prop('monitor', xm, ym + dir * 0.18, deskYaw, 12, 'Monitor', extra),
     prop('keyboard', xm, ym - dir * 0.16, deskYaw, 12, 'Keyboard', extra),
     prop('tower_pc', xm + 0.6, ym + dir * 0.05, deskYaw, 0, 'Desktop PC', extra),
-    prop('chair', xm, ym - dir * 0.78, sitterYaw, 0, 'Office chair', { shadow: [4.5, 4.5, 0.3], ...extra }),
+    prop('chair', xm, ym - dir * 0.78, sitterYaw, 0, 'Office chair', extra),
   ];
   const seat: SeatDef = { x: xm * M, y: (ym - dir * 0.78) * M, yaw: sitterYaw, kind, ...extra };
   return { props, seat };
@@ -132,6 +133,13 @@ export function buildStartupLayout(): Layout {
       } else floors.push(prop(model, x + 0.5, y + 0.5, 0, -1, 'Floor'));
     }
 
+  // The slab's rim: front edge (model −y) faces out on every side.
+  const slabZ = -12;
+  floors.push(prop('slab_x', W / 2, -SLAB_RIM / 2 / M, 0, slabZ, 'Slab'));
+  floors.push(prop('slab_x', W / 2, D + SLAB_RIM / 2 / M, PI, slabZ, 'Slab'));
+  floors.push(prop('slab_y', W + SLAB_RIM / 2 / M, D / 2, PI / 2, slabZ, 'Slab'));
+  floors.push(prop('slab_y', -SLAB_RIM / 2 / M, D / 2, -PI / 2, slabZ, 'Slab'));
+
   // ── walls ──
   const walls: WallDef[] = [];
   const win = (idx: number[]) => Object.fromEntries(idx.map((i) => [i, 'wall_window']));
@@ -171,15 +179,15 @@ export function buildStartupLayout(): Layout {
   // ── IT department (SE): your desk + IT desk slots, behind a partition ──
   // Partition on the open-plan side (x = 15 m), stopping short of the corridor.
   for (const y of [0.75, 2.25, 3.75, 5.25, 5.65]) props.push(prop('cubicle_wall', IT_ZONE.x0, y, PI / 2, 0, 'Partition: IT department'));
-  props.push(prop('sign_it', 15.5, 6.55, 0, 0, 'IT department sign', { shadow: [5, 2, 0.25] }));
+  props.push(prop('sign_it', 15.5, 6.55, 0, 0, 'IT department sign'));
   const player = deskSet(19.6, 2.2, 'south', 'player', 'Your desk');
   props.push(...player.props);
   props.push(prop('monitor', 19.05, 2.38, PI + 0.25, 12, 'Second monitor'));
-  props.push(prop('server_tower', 20.45, 2.6, PI, 0, '"The Server" (under your desk)', { shadow: [4, 6, 0.3] }));
-  props.push(prop('box_stack', 21.3, 0.8, 0.1, 0, 'Laptops awaiting imaging', { shadow: [6, 5, 0.3] }));
+  props.push(prop('server_tower', 20.45, 2.6, PI, 0, '"The Server" (under your desk)'));
+  props.push(prop('box_stack', 21.3, 0.8, 0.1, 0, 'Laptops awaiting imaging'));
   props.push(prop('desk_fan', 20.4, 2.1, PI - 0.4, 12, 'Desk fan'));
-  props.push(prop('filing_cabinet', 21.55, 4.2, -PI / 2, 0, 'Filing cabinet (warranty cards, 2009–2014)', { shadow: [6, 5, 0.3] }));
-  props.push(prop('whiteboard', 21.6, 6.9, -PI / 2, 0, 'Whiteboard: the network diagram', { shadow: [12, 3, 0.25] }));
+  props.push(prop('filing_cabinet', 21.55, 4.2, -PI / 2, 0, 'Filing cabinet (warranty cards, 2009–2014)'));
+  props.push(prop('whiteboard', 21.6, 6.9, -PI / 2, 0, 'Whiteboard: the network diagram'));
   seats.push(player.seat);
 
   const slots: SlotDef[] = [];
@@ -205,36 +213,36 @@ export function buildStartupLayout(): Layout {
   for (const y of [8.25, 9.75]) props.push(prop('cubicle_wall', ANNEX_ZONE.x0, y, PI / 2, 0, 'Partition: IT annex', { when: 'annex' }));
 
   // ── server closet (NE) ──
-  props.push(prop('rack', 20.6, 14.3, 0, 0, 'Rack 1', { shadow: [7, 8, 0.35], slot: 'rack_1' }));
-  props.push(prop('rack', 19.6, 14.3, 0, 0, 'Rack 2', { shadow: [7, 8, 0.35], slot: 'rack_2' }));
+  props.push(prop('rack', 20.6, 14.3, 0, 0, 'Rack 1', { slot: 'rack_1' }));
+  props.push(prop('rack', 19.6, 14.3, 0, 0, 'Rack 2', { slot: 'rack_2' }));
   slots.push({ id: 'rack_1', type: 'rack', x: 20.6 * M, y: 14.3 * M, yaw: 0, label: 'Rack slot 1' });
   slots.push({ id: 'rack_2', type: 'rack', x: 19.6 * M, y: 14.3 * M, yaw: 0, label: 'Rack slot 2' });
   props.push(prop('desk_fan', 21.4, 12.2, PI * 0.8, 0, 'Desk fan ("cooling")'));
-  props.push(prop('box_stack', 18.8, 12.0, 0.5, 0, 'Spare parts (unlabelled)', { shadow: [6, 5, 0.3] }));
+  props.push(prop('box_stack', 18.8, 12.0, 0.5, 0, 'Spare parts (unlabelled)'));
 
   // ── kitchen (NW) ──
-  props.push(prop('counter', 2.2, 14.55, 0, 0, 'Kitchen counter', { shadow: [17, 6, 0.3] }));
+  props.push(prop('counter', 2.2, 14.55, 0, 0, 'Kitchen counter'));
   props.push(prop('coffee_machine', 1.3, 14.6, 0, 14, 'Coffee machine', { slot: 'utility_kitchen' }));
   slots.push({ id: 'utility_kitchen', type: 'utility', x: 1.3 * M, y: 14.0 * M, yaw: 0, label: 'Kitchen utility slot' });
   props.push(prop('mug', 2.4, 14.4, 0, 14, 'Mug (not yours)'));
-  props.push(prop('fridge', 4.55, 14.45, 0, 0, 'Fridge (passive-aggressive notes inside)', { shadow: [7, 7, 0.35] }));
-  props.push(prop('water_cooler', 0.5, 12.2, PI / 2, 0, 'Water cooler', { shadow: [4, 4, 0.3] }));
+  props.push(prop('fridge', 4.55, 14.45, 0, 0, 'Fridge (passive-aggressive notes inside)'));
+  props.push(prop('water_cooler', 0.5, 12.2, PI / 2, 0, 'Water cooler'));
   props.push(prop('trash_bin', 3.0, 13.6, 0, 0, 'Bin'));
 
   // ── printer corner (SW) ──
-  props.push(prop('low_cabinet', 1.4, 1.2, 0, 0, 'Printer cabinet', { shadow: [8, 6, 0.3] }));
+  props.push(prop('low_cabinet', 1.4, 1.2, 0, 0, 'Printer cabinet'));
   props.push(prop('printer', 1.4, 1.2, 0, 8, 'The Printer'));
   props.push(prop('ooo_sign', 1.4, 0.88, 0, 11, 'OUT OF ORDER sign'));
   props.push(prop('paper_m', 2.6, 0.9, 0.3, 0, 'Misprints'));
   props.push(prop('trash_bin', 2.6, 1.6, 0, 0, 'Bin'));
 
   // ── greenery and filing ──
-  props.push(prop('plant', 15.4, 0.7, 0, 0, 'Office plant', { shadow: [4, 4, 0.3] }));
-  props.push(prop('plant', 0.6, 9.0, 1, 0, 'Office plant', { shadow: [4, 4, 0.3] }));
-  props.push(prop('plant', 16.8, 14.4, 2, 0, 'Office plant (plastic)', { shadow: [4, 4, 0.3] }));
-  props.push({ ...prop('plant', 8.3, 14.4, 0.5, 0, 'Office plant (nobody waters it)', { shadow: [4, 4, 0.3] }), palRow: ROW.PLANT_DEAD });
-  props.push(prop('filing_cabinet', 0.45, 4.6, PI / 2, 0, 'Filing cabinet', { shadow: [6, 5, 0.3] }));
-  props.push(prop('filing_cabinet', 0.45, 5.2, PI / 2, 0, 'Filing cabinet', { shadow: [6, 5, 0.3] }));
+  props.push(prop('plant', 15.4, 0.7, 0, 0, 'Office plant'));
+  props.push(prop('plant', 0.6, 9.0, 1, 0, 'Office plant'));
+  props.push(prop('plant', 16.8, 14.4, 2, 0, 'Office plant (plastic)'));
+  props.push({ ...prop('plant', 8.3, 14.4, 0.5, 0, 'Office plant (nobody waters it)'), palRow: ROW.PLANT_DEAD });
+  props.push(prop('filing_cabinet', 0.45, 4.6, PI / 2, 0, 'Filing cabinet'));
+  props.push(prop('filing_cabinet', 0.45, 5.2, PI / 2, 0, 'Filing cabinet'));
 
   const waypoints: Record<string, Waypoint> = {
     coffee: { x: 1.4 * M, y: 13.6 * M },

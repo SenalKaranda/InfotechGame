@@ -21,6 +21,11 @@ const entries: [name: string, hex: string][] = [
   ['IT_CYAN_DARK', '#1c7f8b'],
   ['HEADSET', '#2a2d33'],
   ['SLOT_HATCH', '#7b8796'],
+  // The concrete slab the office stands on.
+  ['SLAB', '#7f8388'],
+  ['SLAB_LIP', '#9a9da0'],
+  ['SLAB_SIDE', '#63676d'],
+  ['SLAB_DARK', '#45494f'],
   ['LINO', '#cdc5ae'],
   ['LINO_B', '#b9b19b'],
   ['RAISED', '#9aa0a6'],

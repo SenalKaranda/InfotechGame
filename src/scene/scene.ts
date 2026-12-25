@@ -1,8 +1,8 @@
 import type { DrawItem, ShadowItem } from '../render/stackRenderer';
 import { CHARACTER_ROWS, IT_ROWS, ROW } from '../voxel/palette';
 import { VOX_PER_M } from '../voxel/model';
-import { WALL_H } from '../voxel/models';
-import { ANNEX_ZONE, IT_LANE_X, IT_ZONE, type Layout, type PropDef, type SeatDef, type Waypoint } from './layout';
+import { modelDims, WALL_H, WALL_T } from '../voxel/models';
+import { ANNEX_ZONE, IT_LANE_X, IT_ZONE, SLAB_RIM, type Layout, type PropDef, type SeatDef, type Waypoint } from './layout';
 import { puppetHeadTop, puppetParts, type Pose } from './puppet';
 
 /**
@@ -15,6 +15,20 @@ const WALK_SPEED = 1.35 * M; // voxels per second
 const AISLES_X = [2.8 * M, 8.25 * M, 14.2 * M];
 const CORRIDOR_Y = 7.0 * M;
 const CUT_HEIGHT = 4;
+
+/**
+ * Shadow casters that are tighter than their model's bounding box: [width, depth, height] of
+ * the box that casts, centred on the footprint. `null` casts nothing. Anything not listed
+ * casts its whole bounding box.
+ */
+const SHADOW_BOX: Record<string, [number, number, number] | null> = {
+  chair: [6, 6, 13],
+  plant: [5, 5, 13],
+  whiteboard: [24, 2, 26],
+  sign_it: [3, 1, 24],
+  desk_fan: null,
+  slot_marker: null,
+};
 
 export type PickKind = 'prop' | 'person' | 'slot';
 
@@ -144,6 +158,8 @@ export interface SceneVisuals {
 }
 
 export class Scene {
+  /** The floor plate: the building footprint plus the slab's rim. Shadows are clipped to it. */
+  readonly bounds: [number, number, number, number];
   hoverId = 0;
   selectedId = 0;
   visual: SceneVisuals = { outage: false, ledRow: ROW.LED_OK, plantsDead: false, paperModel: null };
@@ -158,6 +174,7 @@ export class Scene {
 
   constructor(readonly layout: Layout) {
     this.wallHeights = layout.walls.map(() => WALL_H);
+    this.bounds = [-SLAB_RIM, -SLAB_RIM, layout.widthM * M + SLAB_RIM, layout.depthM * M + SLAB_RIM];
     for (const p of layout.props) {
       const id = this.nextPick++;
       this.propPick.set(p, id);
@@ -402,6 +419,21 @@ export class Scene {
     }
   }
 
+  /** A floor-standing prop's shadow: its bounding box (or the tighter SHADOW_BOX), centred on the footprint. */
+  private castProp(p: PropDef, shadows: ShadowItem[]): void {
+    const box = SHADOW_BOX[p.model];
+    if (box === null) return;
+    const m = modelDims(p.model);
+    if (m.h < 2) return;
+    // The pivot isn't always the footprint centre: move to the centre before rotating.
+    const ox = m.w / 2 - m.pivot[0];
+    const oy = m.d / 2 - m.pivot[1];
+    const c = Math.cos(p.yaw);
+    const s = Math.sin(p.yaw);
+    const [w, d, h] = box ?? [m.w, m.d, m.h];
+    shadows.push({ x: p.x + ox * c - oy * s, y: p.y + ox * s + oy * c, yaw: p.yaw, hw: w / 2, hd: d / 2, z0: 0, z1: h });
+  }
+
   private updateWalls(dt: number, f: [number, number]): void {
     this.layout.walls.forEach((w, i) => {
       const facing = w.normal[0] * f[0] + w.normal[1] * f[1];
@@ -419,7 +451,21 @@ export class Scene {
     const flags = this.targets.flags ?? new Set<string>();
     const shown = (p: PropDef) => (!p.when || flags.has(p.when)) && (!p.unless || !flags.has(p.unless));
     for (const f of L.floors) if (shown(f)) items.push({ model: f.model, x: f.x, y: f.y, z: f.z, yaw: f.yaw, palRow: f.palRow });
-    L.walls.forEach((w, i) => items.push({ model: w.model, x: w.x, y: w.y, z: 0, yaw: w.yaw, maxLayer: Math.ceil(this.wallHeights[i]) }));
+    L.walls.forEach((w, i) => {
+      items.push({ model: w.model, x: w.x, y: w.y, z: 0, yaw: w.yaw, maxLayer: Math.ceil(this.wallHeights[i]) });
+      // A cut-away wall still casts its whole shadow: the wall is there, you're looking through it.
+      // Windows and doorways let the light in: only what's around the opening casts.
+      const box = (lx: number, hw: number, z0: number, z1: number) =>
+        shadows.push({ x: w.x + lx * Math.cos(w.yaw), y: w.y + lx * Math.sin(w.yaw), yaw: w.yaw, hw, hd: WALL_T / 2, z0, z1 });
+      if (w.model === 'wall_window') {
+        box(0, M / 2, 0, 14);
+        box(0, M / 2, 33, WALL_H);
+      } else if (w.model === 'wall_door') {
+        box(-7, 1, 0, 33);
+        box(7, 1, 0, 33);
+        box(0, M / 2, 33, WALL_H);
+      } else box(0, M / 2, 0, WALL_H);
+    });
     for (const p of L.posts) {
       // A post is cut if any wall touching it is cut.
       let h = WALL_H;
@@ -427,13 +473,14 @@ export class Scene {
         if (Math.abs(w.x - p.x) <= M / 2 + 1 && Math.abs(w.y - p.y) <= M / 2 + 1) h = Math.min(h, this.wallHeights[i]);
       });
       items.push({ model: p.model, x: p.x, y: p.y, z: 0, yaw: 0, maxLayer: Math.ceil(h) });
+      shadows.push({ x: p.x, y: p.y, yaw: 0, hw: WALL_T / 2, hd: WALL_T / 2, z0: 0, z1: WALL_H });
     }
     const filled = this.targets.filledSlots;
     for (const p of L.props) {
       if ((p.slot && !filled.has(p.slot)) || !shown(p)) continue;
       const id = this.propPick.get(p)!;
       items.push({ model: p.model, x: p.x, y: p.y, z: p.z, yaw: p.yaw, palRow: this.rowFor(p), pickId: id, flags: flagsFor(id) });
-      if (p.shadow) shadows.push({ x: p.x, y: p.y, rx: p.shadow[0], ry: p.shadow[1], alpha: p.shadow[2] });
+      if (p.z <= 0) this.castProp(p, shadows);
     }
     if (this.visual.paperModel) items.push({ model: this.visual.paperModel, x: 20.2 * M, y: 2.1 * M, z: 12, yaw: 0.25, palRow: ROW.BASE });
     for (const s of L.slots) {
@@ -446,8 +493,9 @@ export class Scene {
       puppetParts(
         { x: c.x, y: c.y, yaw: c.yaw, pose: c.pose, phase: c.phase, palRow: c.palRow, pickId: c.pickId, flags: flagsFor(c.pickId), headset: c.role !== 'employee', tie: c.role === 'player' },
         items,
-        shadows,
       );
+      const seated = c.pose === 'sit' || c.pose === 'type';
+      shadows.push({ x: c.x, y: c.y, yaw: c.yaw, hw: 4, hd: seated ? 3 : 2.5, z0: 0, z1: puppetHeadTop(c.pose) - 1 });
       if (c.ticket) {
         const urgent = this.targets.stress > 0.6;
         items.push({

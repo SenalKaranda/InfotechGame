@@ -127,7 +127,7 @@ export class WorldView {
   }
 
   private renderOptions(): RenderOptions {
-    return { ambient: this.ambient, background: [0.16, 0.17, 0.19], outline: this.settings.outline, time: this.time };
+    return { ambient: this.ambient, background: [0.16, 0.17, 0.19], outline: this.settings.outline, time: this.time, bounds: this.scene.bounds };
   }
 
   /** Rotate the camera by an angle (radians), e.g. from UI buttons. */

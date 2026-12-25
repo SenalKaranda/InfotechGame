@@ -76,6 +76,21 @@ function wallPost(): VoxelModel {
   return b.build('wall_post');
 }
 
+/**
+ * One edge of the floor slab: a strip of concrete `len` long that sticks out past the outer
+ * walls, so the building reads as a model on a table instead of floating in the dark.
+ * One instance per side of the building, so its 12 layers cost 48 slices in all.
+ */
+export const SLAB_H = 12;
+function slabEdge(id: string, len: number, rim: number): VoxelModel {
+  const b = new VoxelBuilder(len, rim, SLAB_H);
+  b.box(0, 0, 0, len, rim, SLAB_H, P.SLAB_SIDE);
+  b.box(0, 0, 0, len, rim, 3, P.SLAB_DARK);
+  b.each(0, 0, SLAB_H - 1, len, rim, 1, (i, j) => (j === 0 || i === 0 || i === len - 1 ? P.SLAB_LIP : hash3(i, j, 5) > 0.9 ? P.SLAB_SIDE : P.SLAB));
+  b.box(0, 0, SLAB_H - 3, len, rim, 1, P.SLAB_DARK); // a shadow line under the lip
+  return b.build(id);
+}
+
 // ── furniture ──────────────────────────────────────────────────────────────
 
 function desk(): VoxelModel {
@@ -408,8 +423,23 @@ function legsSeated(): VoxelModel {
   return b.build('legs_seated', [4, 7]);
 }
 
+let cache: VoxelModel[] | null = null;
+
+/** The whole library, built once. */
 export function allModels(): VoxelModel[] {
+  return (cache ??= buildAll());
+}
+
+/** Footprint, height and pivot of a model, for things that need its size without the atlas (shadows). */
+export function modelDims(id: string): { w: number; d: number; h: number; pivot: [number, number] } {
+  const m = allModels().find((x) => x.id === id);
+  if (!m) throw new Error(`unknown model "${id}"`);
+  return m;
+}
+
+function buildAll(): VoxelModel[] {
   return [
+    slabEdge('slab_x', 22 * 16 + 16, 8), slabEdge('slab_y', 15 * 16, 8),
     floorCarpet(), floorIT(), floorLino(), floorRaised(), wall(), wallWindow(), wallDoor(), wallPost(),
     desk(), chair(), monitor(), towerPC(), keyboard(), mug(), plant(), printer(), lowCabinet(),
     rack(), serverTower(), deskFan(), counter(), coffeeMachine(), fridge(), waterCooler(),

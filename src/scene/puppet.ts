@@ -1,4 +1,4 @@
-import type { DrawItem, ShadowItem } from '../render/stackRenderer';
+import type { DrawItem } from '../render/stackRenderer';
 
 /**
  * Rigid-part puppets (D20). Parts can only translate and yaw, never pitch or roll,
@@ -42,7 +42,7 @@ export function puppetHeadTop(pose: Pose): number {
   return pose === 'sit' || pose === 'type' ? 26 : 29;
 }
 
-export function puppetParts(p: PuppetState, out: DrawItem[], shadows: ShadowItem[]): void {
+export function puppetParts(p: PuppetState, out: DrawItem[]): void {
   const s = Math.sin(p.phase);
   if (p.pose === 'sit' || p.pose === 'type') {
     const typing = p.pose === 'type';
@@ -75,5 +75,4 @@ export function puppetParts(p: PuppetState, out: DrawItem[], shadows: ShadowItem
   place(out, p, 'arm', 5, -swing, 12.5 + bob);
   place(out, p, 'head', 0, 0, 22 + bob);
   if (p.headset) place(out, p, 'headset', 0, 0, 22 + bob);
-  shadows.push({ x: p.x, y: p.y, rx: 6, ry: 6, alpha: 0.35 });
 }

@@ -17,12 +17,16 @@ export interface DrawItem {
   flags?: number;
 }
 
+/** A shadow caster: a yawed box. (x, y) is the footprint centre; z0..z1 its height span. */
 export interface ShadowItem {
   x: number;
   y: number;
-  rx: number;
-  ry: number;
-  alpha: number;
+  yaw: number;
+  /** Half extents of the footprint, voxels. */
+  hw: number;
+  hd: number;
+  z0: number;
+  z1: number;
 }
 
 export interface RenderOptions {
@@ -30,6 +34,8 @@ export interface RenderOptions {
   background: [number, number, number];
   outline: boolean;
   time: number;
+  /** Floor plate the shadows are clipped to: min x, min y, max x, max y (voxels). */
+  bounds: [number, number, number, number];
 }
 
 export interface RenderStats {
@@ -40,8 +46,18 @@ export interface RenderStats {
   targetH: number;
   scale: number;
   drawCalls: number;
+  shadows: number;
 }
 
+/**
+ * Horizontal direction the key light comes FROM: the east windows, a little south. From the
+ * default camera (south-south-east) both visible faces of everything are lit, one more than
+ * the other, and shadows fall to the left, in view.
+ */
+const KEY_DIR: [number, number] = [0.94, -0.34];
+/** Floor shadow length per voxel of caster height. */
+const SHADOW_SLOPE = 0.5;
+const SHADOW_FLOATS = 7;
 const FLOATS = 16;
 const STRIDE = FLOATS * 4;
 const BUCKETS = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64];
@@ -51,7 +67,7 @@ const MAX_VERTS = 6 * BUCKETS[BUCKETS.length - 1] * MAX_SUB;
 export class StackRenderer {
   readonly gl: WebGL2RenderingContext;
   readonly camera = new Camera();
-  readonly stats: RenderStats = { instances: 0, slicesDrawn: 0, subSlices: 1, targetW: 0, targetH: 0, scale: 1, drawCalls: 0 };
+  readonly stats: RenderStats = { instances: 0, slicesDrawn: 0, subSlices: 1, targetW: 0, targetH: 0, scale: 1, drawCalls: 0, shadows: 0 };
 
   private stackProg: WebGLProgram;
   private shadowProg: WebGLProgram;
@@ -68,7 +84,7 @@ export class StackRenderer {
   private shadowBuf: WebGLBuffer;
   private vidBuf: WebGLBuffer;
   private inst = new Float32Array(FLOATS * 1024);
-  private shadowData = new Float32Array(5 * 256);
+  private shadowData = new Float32Array(SHADOW_FLOATS * 512);
   private bucketRanges: { layers: number; start: number; count: number }[] = [];
   private target: RenderTarget | null = null;
   private pickTarget: RenderTarget | null = null;
@@ -88,8 +104,8 @@ export class StackRenderer {
     this.shadowProg = compileProgram(gl, SHADOW_VS, SHADOW_FS);
     this.blitProg = compileProgram(gl, BLIT_VS, BLIT_FS);
     this.su = uniforms(gl, this.stackProg, ['u_viewProj', 'u_sub', 'u_atlas', 'u_palette', 'u_pickMode', 'u_ambient', 'u_camToward', 'u_keyDir', 'u_time']);
-    this.shu = uniforms(gl, this.shadowProg, ['u_viewProj']);
-    this.bu = uniforms(gl, this.blitProg, ['u_color', 'u_depth', 'u_scale', 'u_outline', 'u_edge', 'u_offset']);
+    this.shu = uniforms(gl, this.shadowProg, ['u_viewProj', 'u_shift', 'u_bounds']);
+    this.bu = uniforms(gl, this.blitProg, ['u_color', 'u_depth', 'u_scale', 'u_outline', 'u_edge', 'u_offset', 'u_bgOrigin', 'u_bgDx', 'u_bgDy', 'u_bgCentre', 'u_bgDot', 'u_ambient']);
 
     this.atlasTex = createTexture(gl, atlas.width, atlas.height, atlas.data);
     this.paletteTex = createTexture(gl, palette.width, palette.height, palette.data);
@@ -122,10 +138,10 @@ export class StackRenderer {
     gl.vertexAttribPointer(9, 1, gl.FLOAT, false, 4, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.shadowBuf);
     gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 20, 0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, SHADOW_FLOATS * 4, 0);
     gl.vertexAttribDivisor(0, 1);
     gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 20, 16);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, SHADOW_FLOATS * 4, 16);
     gl.vertexAttribDivisor(1, 1);
 
     this.blitVao = gl.createVertexArray()!;
@@ -248,8 +264,7 @@ export class StackRenderer {
     gl.uniform3fv(this.su.u_ambient, opts.ambient);
     const [fx, fy] = cam.forward();
     gl.uniform2f(this.su.u_camToward, -fx, -fy);
-    // Key light from the windows on the north-east side.
-    gl.uniform2f(this.su.u_keyDir, 0.6, 0.8);
+    gl.uniform2f(this.su.u_keyDir, KEY_DIR[0], KEY_DIR[1]);
     gl.uniform1f(this.su.u_time, opts.time);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
@@ -286,21 +301,36 @@ export class StackRenderer {
     this.drawStacks(sub);
 
     if (shadows.length) {
-      if (this.shadowData.length < shadows.length * 5) this.shadowData = new Float32Array(shadows.length * 10);
-      shadows.forEach((s, i) => this.shadowData.set([s.x, s.y, s.rx, s.ry, s.alpha], i * 5));
+      const n = shadows.length;
+      if (this.shadowData.length < n * SHADOW_FLOATS) this.shadowData = new Float32Array(n * 2 * SHADOW_FLOATS);
+      const sd = this.shadowData;
+      for (let i = 0; i < n; i++) {
+        const sh = shadows[i];
+        const o = i * SHADOW_FLOATS;
+        sd[o] = sh.x;
+        sd[o + 1] = sh.y;
+        sd[o + 2] = sh.hw;
+        sd[o + 3] = sh.hd;
+        sd[o + 4] = sh.yaw;
+        sd[o + 5] = sh.z0;
+        sd[o + 6] = sh.z1;
+      }
       gl.useProgram(this.shadowProg);
       gl.uniformMatrix4fv(this.shu.u_viewProj, false, this.camera.viewProj);
+      gl.uniform2f(this.shu.u_shift, -KEY_DIR[0] * SHADOW_SLOPE, -KEY_DIR[1] * SHADOW_SLOPE);
+      gl.uniform4fv(this.shu.u_bounds, opts.bounds);
       gl.bindVertexArray(this.shadowVao);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.shadowBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, this.shadowData.subarray(0, shadows.length * 5), gl.DYNAMIC_DRAW);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bufferData(gl.ARRAY_BUFFER, sd.subarray(0, n * SHADOW_FLOATS), gl.DYNAMIC_DRAW);
+      // A mask in alpha, not a blend: overlapping shadows can't darken twice (see SHADOW_VS).
+      gl.colorMask(false, false, false, true);
       gl.depthMask(false);
       gl.depthFunc(gl.LEQUAL);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, shadows.length);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, n);
       gl.depthMask(true);
-      gl.disable(gl.BLEND);
+      gl.colorMask(true, true, true, true);
     }
+    this.stats.shadows = shadows.length;
 
     // Upscale to the canvas with hard pixels.
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -318,6 +348,14 @@ export class StackRenderer {
     // Depth is linear in an ortho projection: edge threshold ≈ 5 voxels.
     gl.uniform1f(this.bu.u_edge, 5 / 6000);
     gl.uniform2i(this.bu.u_offset, 0, 0);
+    // The backdrop is drawn in world space, on the ground under the floor slab.
+    const g = this.camera.groundMap(-14, t.width, t.height);
+    gl.uniform2f(this.bu.u_bgOrigin, g.origin[0], g.origin[1]);
+    gl.uniform2f(this.bu.u_bgDx, g.dx[0], g.dx[1]);
+    gl.uniform2f(this.bu.u_bgDy, g.dy[0], g.dy[1]);
+    gl.uniform2f(this.bu.u_bgCentre, (opts.bounds[0] + opts.bounds[2]) / 2, (opts.bounds[1] + opts.bounds[3]) / 2);
+    gl.uniform1f(this.bu.u_bgDot, Math.max(0.5, 0.62 / this.camera.zoom));
+    gl.uniform3fv(this.bu.u_ambient, opts.ambient);
     gl.bindVertexArray(this.blitVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
