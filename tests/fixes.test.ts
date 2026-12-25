@@ -281,3 +281,24 @@ describe('O3a: the build ends at Series A', () => {
     expect(s.company.headcount).toBeLessThanOrEqual(TIER1.milestoneHeadcount + 0.01);
   });
 });
+
+describe('No random outage in the first minute (grace period)', () => {
+  it('no new game has an outage before the grace period ends; outages can still happen after it', () => {
+    let early = 0;
+    let later = 0;
+    for (let k = 0; k < 600; k++) {
+      const s = newGame(5000 + k);
+      s.flags.welcomed = true;
+      for (let i = 0; i < Math.round(25 / TIME.dt); i++) {
+        step(s, TIME.dt, []);
+        if (s.outage.count > 0) {
+          if (s.day <= TIER1.outageGraceDays) early++;
+          else later++;
+          break;
+        }
+      }
+    }
+    expect(early).toBe(0);
+    expect(later).toBeGreaterThan(0);
+  }, 20_000);
+});

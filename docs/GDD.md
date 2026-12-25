@@ -156,6 +156,9 @@ is intended.
 - Services (Email, Files, Wi-Fi, VPN, ERP …) demand compute/network capacity ∝ H.
 - Capacity comes from **rack slots** (servers, storage, switches), later from cloud spend.
 - Hazard per day: `base × (1 + techDebt) × overloadCurve(util) × heatFactor × (1 − redundancy)`.
+- **Grace period (D50):** no random outages in the first 10 game days (a minute at 1×).
+  Before the player has bought a desk or hired anyone, there's nothing they could have done
+  about one. 3.7% of new games used to get one in the first 30 seconds.
 - Outage duration (MTTR) = `base / (infraStaffSkill × runbooks × monitoring × automation)`.
 - **Uptime %** is a rolling 30-day figure. Outages hit productivity directly
   (`uptimeFactor`) and are the most visible event in the office: red lights, people

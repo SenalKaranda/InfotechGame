@@ -490,7 +490,8 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
       chat(s, 'IT', 'Service restored. Nobody says thank you. Everyone says "finally".', 'it');
       out.push({ type: 'outageEnd' });
     }
-  } else if (random(s) < r.hazardPerDay * dt) {
+  } else if (random(s) < r.hazardPerDay * dt && s.day >= T.outageGraceDays) {
+    // The roll happens either way, so a seed's other random events don't shift during the grace period.
     startOutage(s, T.outageDays, out);
   }
   if (r.infraUtil > 1) s.techDebt += 0.002 * dt;

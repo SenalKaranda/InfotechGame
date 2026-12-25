@@ -58,6 +58,8 @@ export const TIER1 = {
   projectShare: 0.35,
 
   outageHazardPerDay: 0.006,
+  /** No random outages in the first minute at 1×: a new player can't have done anything about one yet. */
+  outageGraceDays: 10,
   outageDays: 0.5,
   outageTicketStorm: 0.3,
 

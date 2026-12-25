@@ -243,6 +243,8 @@ code review found bugs, stale docs and one problem with how balance was measured
 - **Card hints (R15):** hand-written hints hid real costs (the "short outage" was also 18
   tickets; ignoring gift-card fraud could cost $2,000 and board −4). Hints are now
   generated from the effects.
+- **Grace period (D50):** no random outage in a new game's first minute (it hit 3.7% of
+  new games in the first 30 seconds).
 - **The build ends at Series A (O3a):** stopgap for Q6. Growth stops at 60 employees, and
   the Series A screen offers a new run or to keep playing (nothing collapses).
 
