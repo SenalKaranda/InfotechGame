@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { TIME } from '../src/content/company';
+import { TIER1, TIME } from '../src/content/company';
 import { REQUEST } from '../src/content/requests';
 import { Game } from '../src/game/controller';
 import { BOARD } from '../src/content/chat';
+import { CARDS, SECURITY_CARDS, type Effects } from '../src/content/events';
+import { optionHint } from '../src/sim/hints';
 import { GOALS } from '../src/sim/goals';
 import { catchUp } from '../src/sim/offline';
 import { computeRates } from '../src/sim/rates';
@@ -230,5 +232,52 @@ describe('copy fixes (R11, R16)', () => {
   });
   it("the insurer's longer list doesn't claim to be a year away", () => {
     expect(BOARD.askMore).not.toMatch(/year/i);
+  });
+});
+
+describe('R15: card hints are generated from the effects, so none can hide a cost', () => {
+  const named: [keyof Effects, RegExp][] = [
+    ['budget', /\$/], ['backlog', /ticket/], ['csat', /CSAT/], ['confidence', /board/], ['integrity', /integrity/],
+    ['fallout', /growth/], ['techDebt', /tech debt/], ['apps', /app/], ['burnout', /burnout/], ['outage', /outage/],
+  ];
+  it('every effect of every option, both outcomes of every gamble, shows in its hint', () => {
+    const s = calm();
+    for (const c of [...CARDS, ...SECURITY_CARDS]) {
+      for (const o of c.options) {
+        const hint = optionHint(o, s);
+        for (const e of [o.effects, o.risk?.effects ?? {}])
+          for (const [k, re] of named) if (e[k]) expect(hint, `${c.id}/${o.id}: ${k}`).toMatch(re);
+        if (o.risk) expect(hint, `${c.id}/${o.id}`).toMatch(new RegExp(`${Math.round(o.risk.p * 100)}%`));
+      }
+    }
+  });
+  it("an outage's ticket storm is counted for the company as it is now", () => {
+    const s = calm();
+    s.company.headcount = 60;
+    const tonight = SECURITY_CARDS.find((c) => c.id === 'exploit')!.options.find((o) => o.id === 'tonight')!;
+    expect(optionHint(tonight, s)).toMatch(/\+18 tickets/);
+  });
+  it('the reviewer\'s examples now show their hidden costs', () => {
+    const s = calm();
+    const opt = (card: string, id: string) => [...CARDS, ...SECURITY_CARDS].find((c) => c.id === card)!.options.find((o) => o.id === id)!;
+    expect(optionHint(opt('gift_cards', 'ignore'), s)).toMatch(/30%: someone buys the cards \(−\$2,000, board −4\)/);
+    expect(optionHint(opt('account_takeover', 'ignore'), s)).toMatch(/CSAT −3/);
+    expect(optionHint(opt('friday_deploy', 'approve'), s)).toMatch(/tech debt \+0\.02/);
+    expect(optionHint(opt('exploit', 'window'), s)).toMatch(/tech debt \+0\.03/);
+  });
+});
+
+describe('O3a: the build ends at Series A', () => {
+  it('after Series A the company stops growing', () => {
+    const s = calm(3);
+    s.company.headcount = TIER1.milestoneHeadcount - 0.5;
+    s.company.peakHeadcount = s.company.headcount;
+    s.techs.push({ id: 3, name: 'C' }, { id: 4, name: 'D' }, { id: 5, name: 'E' }, { id: 6, name: 'F' });
+    s.slots.it_desk_3 = 'standard_desk';
+    s.slots.it_desk_4 = 'standard_desk';
+    s.requests.nextAt = 1e9;
+    for (let i = 0; i < 200 * 20; i++) step(s, TIME.dt, []); // 200 days
+    expect(s.flags.seriesA).toBe(true);
+    expect(s.company.headcount).toBeLessThanOrEqual(TIER1.milestoneHeadcount + 0.01);
   });
 });

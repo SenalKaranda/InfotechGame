@@ -439,6 +439,9 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
 
   // growth: new people bring new apps (D35)
   s.company.headcount = Math.max(8, H0 + r.growthPerDay * dt);
+  // O3a: this build ends at Series A. The company stops growing there until the next office exists,
+  // so "keep playing" can't run it past the content into a collapse.
+  if (s.flags.seriesA) s.company.headcount = Math.min(s.company.headcount, Math.max(H0, T.milestoneHeadcount));
   // breach fallout fades as customers forget (D42)
   if (s.security.fallout > 0) {
     s.security.fallout *= Math.exp(-dt / T.falloutDecayDays);

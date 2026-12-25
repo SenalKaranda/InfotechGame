@@ -7,6 +7,7 @@ import type { OfflineReport } from '../sim/offline';
 import { store } from '../game/storage';
 import { exportString, importString } from '../sim/save';
 import { calendar } from '../sim/state';
+import { optionHint } from '../sim/hints';
 import { askNames, optionAvailable } from '../sim/step';
 import { money, pct } from './format';
 import type { Ctx } from './App';
@@ -36,7 +37,7 @@ export function CardModal({ ctx }: { ctx: Ctx }) {
               }}
             >
               <b>{o.label}</b>
-              <span class="small">{o.hint}</span>
+              <span class="small">{optionHint(o, s)}</span>
               {o.isDefault && <span class="small muted">Default if you don't decide</span>}
             </button>
           );
@@ -280,14 +281,25 @@ export function MilestoneModal({ ctx, onClose }: { ctx: Ctx; onClose: () => void
         <ul class="small">
           <li>Tickets resolved: {Math.round(s.resolvedTotal)}</li>
           <li>Automation: {s.automation}% · Outages: {s.outage.count} · QBRs: {s.qbr.history.length}</li>
-          <li>Integrity: {s.integrity >= 0 ? '+' : ''}{s.integrity} (it will matter later)</li>
+          <li>Integrity: {s.integrity >= 0 ? '+' : ''}{s.integrity} (it doesn't affect anything yet)</li>
         </ul>
         <p class="small muted">
-          This is the end of the core slice. The rest of tier 1 (to 150 employees), offline tuning, named leads and the job-change prestige arrive in M3. You can keep playing as a sandbox.
+          This is as far as this build goes. The company stops growing here: the next office and the rest of tier 1 aren't built yet. Keep playing to tidy up (nothing will collapse), or start a new run and try to beat {minutes.toFixed(0)} minutes.
         </p>
-        <button class="btn primary" onClick={onClose}>
-          Keep going
-        </button>
+        <div class="row">
+          <button
+            class="btn primary"
+            onClick={() => {
+              ctx.game.reset(s.mode);
+              ctx.refresh();
+            }}
+          >
+            Start a new run
+          </button>
+          <button class="btn" onClick={onClose}>
+            Keep playing here
+          </button>
+        </div>
       </div>
     </div>
   );
