@@ -72,12 +72,27 @@ That's all sprite stacking is, expressed in 3D. As a result:
 - **Per-instance data:** world position, yaw, atlas rect of the model, layer index
   and sub-slice offset, palette row, pick ID, flags. **One instanced draw call** covers
   the scene.
-- **Lighting** (fragment shader): the palette colour is shaded by exposure. Top-exposed
-  texels get the overhead "fluorescent" key light. Side-only texels take the exposed
-  face normal most facing the camera (face normals are rotated by instance yaw), plus
-  AO. Day/night ambient tint is a uniform.
-- **Shadows:** soft blob shadows (screen-aligned ellipses on the floor) for props and
-  people. Real cast shadows are out of scope.
+- **Lighting** (fragment shader): one key light, low and from the east (the window wall),
+  plus flat fill. Top faces are brightest, with baked AO and a one-texel bevel on the
+  edges that face towards or away from the light. Side texels are shaded by
+  `dot(face normal, key direction)` (normals rotate with instance yaw), so the two
+  visible sides of every box differ. The first four layers of each stack darken towards
+  the floor (contact occlusion). Light areas are tinted slightly warm and shade slightly
+  cool. Emissive palette entries (LEDs, lit screens) skip all of it. Day/night ambient
+  is a uniform.
+- **Shadows:** hard projected shadows, no shadow map. Each caster is a yawed box
+  (centre, half extents, z range); the vertex shader sweeps it along the light onto the
+  floor (6 quads per caster, one instanced call, drawn before nothing else touches
+  alpha). The pass writes only a **mask** into the colour target's alpha, depth-tested
+  against the scene, so overlapping shadows never double-darken; the blit shader
+  multiplies masked pixels by a cool shadow tint. Walls cast around their windows and
+  doorways, which is what puts the pools of window light on the floor. Shadows are box
+  approximations (a plant casts a block) and fall on the floor only, not on other
+  objects.
+- **Floor slab and backdrop:** the floor plate has a 12-layer edge (four strip
+  instances), so the office reads as an object. Behind it, where depth is still clear,
+  the blit shader draws a world-anchored dot grid (`Camera.groundMap` gives the
+  pixel → ground affine map), so panning and rotating have a reference.
 
 ### 3.3 Pixel look (D21)
 
