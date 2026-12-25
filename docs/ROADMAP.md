@@ -145,6 +145,47 @@ Choices now move Series A by ~2 min, and outages by 2×. Session 2 was 20.3 min 
    alone gets you there, but not optimally. That's acceptable for a hint system.
 5. Clarity is unverified: the director skipped "what was still unclear".
 
+## Session 3b: the security payoff
+
+**Asked:** "fix the security payoff" (Q7). **Diagnosis:** a breach cost money, tickets and
+board mood, never growth, so skipping security was cheap. The "ignores security" bot
+handled every incident with the best response and lost little. Three more problems turned
+up while measuring:
+
+1. MFA carried a permanent +10% password-ticket tax. That was my own unsourced number;
+   real rollouts cause a one-off enrollment spike.
+2. The advisor's "deal ready" line (session 3) told players to start Globex even with the
+   queue on fire. A request takes 25% of the team, so the queue collapsed. Seed 105: load
+   184%, CSAT 76 → 6, and the company stalled at ~50 people for two months.
+3. Medians over 20 seeds can't see a sub-minute effect. Same-seed differences range from
+   −4 to +7 min. The probe now reports paired, same-seed comparisons, takes `SEEDS=40`,
+   and `SIDE=<seed>` prints two runs side by side.
+
+**Built:** breach fallout (D42), Globex on MFA only, cheaper MFA and backups, MFA as a
+one-off spike, and a capacity gate on "deal ready". Also a follower bot that skips security
+advice, so the novice path gets a paired test.
+
+**Measured (40 seeds, paired, `SEEDS=40 npm run balance`):**
+
+| Pairing | Security faster | Slower | Median Δ to Series A |
+|---|---|---|---|
+| Advice follower vs follower that skips security | 23/37 | 14 | −1.3 min |
+| Scripted sensible bot vs same bot skipping security | 15/37 | 21 | +0.4 min |
+| (control) sensible bot vs skipping requests | 30/36 | 6 | −1.9 min |
+
+| Outcome (40 seeds) | Follower | Follower, no security |
+|---|---|---|
+| Board confidence at the end | 76 | 30 |
+| Outage days | 4.5 | 11.7 |
+| Globex won | 39/40 | 0/40 |
+| Growth lost to breaches (minute 10 → Series A) | 2% | 8% |
+
+**Honest read:** security now pays for the player the advisor guides, in time and in
+everything else. For a bot that already plays capacity aggressively, it's still a small
+time tax that buys a calmer board and half the outages. Vendor breaches are the most common
+incident (every app is a door) and MFA and backups don't stop them. Only SSO and fewer apps
+do.
+
 ## Biggest risks (ranked)
 
 1. **Fun.** Aggregate queue math can feel like a spreadsheet. The M2 playtest is the

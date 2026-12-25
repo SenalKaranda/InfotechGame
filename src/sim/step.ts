@@ -1,4 +1,4 @@
-import { BOARD, CEO, CONTRACT_LINES, CONTRACTOR_NAMES, FINANCE, FIX_LINES, HIRE_LINES, OUTAGE_LINES, QUIT_LINES, REQUEST_LINES, TECH_NAMES, TICKET_LINES, type TicketCategory } from '../content/chat';
+import { BOARD, CEO, CONTRACT_LINES, CONTRACTOR_NAMES, FALLOUT_LINES, FINANCE, FIX_LINES, HIRE_LINES, OUTAGE_LINES, QUIT_LINES, REQUEST_LINES, TECH_NAMES, TICKET_LINES, type TicketCategory } from '../content/chat';
 import { TIER1, TIER1_SLOTS, TIME } from '../content/company';
 import { CARDS, CARD, SECURITY_CARDS, type CardOption, type Effects } from '../content/events';
 import { ITEM } from '../content/items';
@@ -33,6 +33,7 @@ export type SimEvent =
   | { type: 'requestDone'; id: string }
   | { type: 'requestLapsed'; id: string }
   | { type: 'expand' }
+  | { type: 'fallout'; amount: number }
   | { type: 'error'; message: string };
 
 export interface StepOptions {
@@ -78,7 +79,8 @@ export function applyEffects(s: GameState, e: Effects): void {
   if (e.confidence) setConfidence(s, s.confidence + e.confidence);
   if (e.apps) s.apps = Math.max(1, s.apps + e.apps);
   if (e.burnout) s.burnout = Math.min(100, Math.max(0, s.burnout + e.burnout));
-  // e.outage is applied by the caller, which owns the event list.
+  if (e.fallout) s.security.fallout = Math.min(TIER1.falloutMax, s.security.fallout + e.fallout);
+  // e.outage and e.fallout's messages are handled by the caller, which owns the event list.
   if (e.flag) s.flags[e.flag] = true;
 }
 
@@ -231,6 +233,10 @@ function resolveCard(s: GameState, optionId: string | null, auto: boolean, out: 
   }
   applyEffects(s, effects);
   if (effects.outage) startOutage(s, effects.outage, out);
+  if (effects.fallout) {
+    out.push({ type: 'fallout', amount: effects.fallout });
+    chat(s, 'Dana (Sales)', pickLine(s, 'fallout', FALLOUT_LINES), 'request');
+  }
   // The board counts the incidents that became news: real outages or a confidence hit.
   if (card.security && ((effects.outage ?? 0) >= 1 || (effects.confidence ?? 0) < 0)) s.security.majorThisQuarter++;
   s.cardLog.push({ day: s.day, id: card.id, option: opt.id, result, auto });
@@ -384,6 +390,11 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
 
   // growth: new people bring new apps (D35)
   s.company.headcount = Math.max(8, H0 + r.growthPerDay * dt);
+  // breach fallout fades as customers forget (D42)
+  if (s.security.fallout > 0) {
+    s.security.fallout *= Math.exp(-dt / T.falloutDecayDays);
+    if (s.security.fallout < 0.005) s.security.fallout = 0;
+  }
   s.company.peakHeadcount = Math.max(s.company.peakHeadcount, s.company.headcount);
   if (r.growthPerDay > 0) s.apps += r.growthPerDay * dt * T.appsPerHire * r.mods.appGrowth;
 
@@ -463,6 +474,7 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
       if (e.techDebtNow) s.techDebt = Math.max(0, s.techDebt + e.techDebtNow);
       if (e.appsNow) s.apps *= e.appsNow;
       if (e.csatNow) applyEffects(s, { csat: e.csatNow });
+      if (e.backlogNow) applyEffects(s, { backlog: e.backlogNow });
       chat(s, 'IT', `Project complete: ${p.name}.`, 'it');
       out.push({ type: 'project', id: p.id });
     }

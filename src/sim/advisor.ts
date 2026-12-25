@@ -136,8 +136,9 @@ export function advise(s: GameState, r: Rates): Advice[] {
   }
 
   // The payoff of the security work: an enterprise deal whose questionnaire now passes (D37 × D39).
-  // Ranked above the queue: a few staff-days now buys growth for good.
-  const ready = s.requests.active === null
+  // Ranked above the queue, but only while the team can spare the time: a request takes a quarter
+  // of it, and starting one with the queue on fire tips it into a collapse. Deals stay open for months.
+  const ready = s.requests.active === null && r.utilization < 1
     ? s.requests.open.find((q) => REQUEST[q.id].needs?.length && !canStartRequest(s, q.uid))
     : undefined;
   if (ready) {
@@ -211,14 +212,18 @@ export function advise(s: GameState, r: Rates): Advice[] {
     });
   }
 
+  // Breach fallout (D42): say why growth slowed, and what stops the next one.
+  const hurt = r.fallout >= 0.05 ? `Customers are wary after the breach: growth −${pct(r.fallout)}, fading. ` : '';
   if (r.securityActive && r.posture < 45) {
     const missing = nextProject(s, ['security'], ['mfa', 'backups', 'patching']);
     const perQuarter = r.incidentPerDay * 90;
     out.push({
       id: 'security', tone: 'warn',
-      text: `Security: expect ~${perQuarter.toFixed(1)} incidents a quarter at this posture (${Math.round(r.posture)}/100).${missing ? ` Start with ${missing.name}.` : ''}`,
+      text: `${hurt}Security: expect ~${perQuarter.toFixed(1)} incidents a quarter at this posture (${Math.round(r.posture)}/100).${missing ? ` Start with ${missing.name}.` : ''}`,
       action: missing ? projectAction(missing) : undefined,
     });
+  } else if (r.fallout >= 0.1) {
+    out.push({ id: 'trust', tone: 'info', text: `${hurt}It fades on its own; your controls make the next one less likely.` });
   }
 
   if (r.overCap > 0 && r.daysToQuarterEnd <= 20 && !s.qbr.pending) {

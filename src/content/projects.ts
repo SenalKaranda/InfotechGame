@@ -21,6 +21,8 @@ export interface ProjectEffects {
   techDebtNow?: number;
   /** One-off, on completion: CSAT change (fades like any event). */
   csatNow?: number;
+  /** One-off, on completion: tickets added to the queue (a rollout's help-desk spike). */
+  backlogNow?: number;
   control?: SecurityControl;
 }
 
@@ -94,20 +96,20 @@ export const PROJECTS: Project[] = [
   {
     id: 'mfa',
     name: 'MFA for everyone',
-    cost: 2500,
-    effort: 10,
+    cost: 1500,
+    effort: 7,
     automation: 3,
     kind: 'security',
-    desc: 'Stops almost all account takeovers. Password tickets +10% ("why does it keep asking"). CSAT −2 for a while.',
+    desc: 'Stops almost all account takeovers. +12 tickets the week it goes live ("why does it keep asking"). CSAT −2 for a while.',
     flavor: 'Everyone now owns an authenticator app and a strong opinion about it.',
     realWorld: 'Multi-factor authentication. Microsoft Research (2023) measured 99.2% fewer account compromises with MFA on.',
-    effects: { tickets: { password: 1.1 }, csatNow: -2, control: 'mfa' },
+    effects: { backlogNow: 12, csatNow: -2, control: 'mfa' },
   },
   {
     id: 'backups',
     name: 'Tested backups (3-2-1)',
-    cost: 3000,
-    effort: 8,
+    cost: 2000,
+    effort: 6,
     automation: 2,
     kind: 'security',
     desc: 'Ransomware becomes a one-day restore instead of a multi-day rebuild or a ransom.',

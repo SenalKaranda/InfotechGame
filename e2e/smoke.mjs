@@ -224,6 +224,21 @@ await page.evaluate(() => window.__game.command({ type: 'buyItem', slot: 'it_des
 const desk4 = await page.evaluate(() => window.__game.state.slots.it_desk_4);
 check('expanding the IT area unlocks the annex desk slots', annex.flag && desk4 === 'folding_table', JSON.stringify({ ...annex, desk4 }));
 await shot('05e-annex');
+
+// Breach fallout (D42): a breach shows up in the growth breakdown as customer trust.
+await page.evaluate(() => {
+  const s = window.__game.state;
+  s.flags.secAct = true;
+  s.security.fallout = 0.2;
+  window.__game.command({ type: 'setSpeed', speed: 0 });
+});
+await page.waitForTimeout(450);
+await page.locator('[data-kpi="growth"]').click();
+await page.waitForTimeout(250);
+const trustText = (await page.locator('[data-detail="growth"]').textContent().catch(() => '')) ?? '';
+check('a breach shows in the growth breakdown as customer trust', /Customer trust/.test(trustText) && /×0\.80/.test(trustText) && /after a breach/.test(trustText), trustText.slice(0, 160));
+await page.mouse.click(720, 640);
+await page.evaluate(() => { window.__game.state.security.fallout = 0; delete window.__game.state.flags.secAct; });
 await page.evaluate(() => {
   const s = window.__game.state;
   s.requests.open = [];

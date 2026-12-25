@@ -178,6 +178,10 @@ is intended.
   delivered as a punchline.
 - The board counts **major** incidents (a day or more of outage, or a confidence hit) at
   each QBR.
+- **Breach fallout** (D42): a breach that reaches customers cuts growth by
+  `growth × (1 − fallout)`, fading with a 30-day time constant and capped at 60%. Each
+  option shows its cost. Containing an account takeover still costs −20%, because the
+  damage is done first. That makes MFA (prevention) the point, not the response.
 
 ### 5.5 Tech debt (0–∞, displayed as %)
 
@@ -461,6 +465,8 @@ and a sad printer grind. Music (muzak / elevator jazz satire) comes later.
 | 63–87% of IT budget goes to "run" (by archetype); the classic split is 80:20 run:change | McKinsey, "Recalibrating technology budgets for the AI era" (2026) and its chart; ITPro | Medium |
 | Shadow IT: 41% of employees bought or built tech outside IT in 2022; forecast 75% by 2027 | Gartner, via CSO Online and TechTarget (primary Gartner release not checked) | Medium |
 | A missing security control loses enterprise deals | Vendor surveys only (figures unverified). Used as a mechanic, no number quoted | Low |
+| Successful cyberattacks cut the target's sales growth (−3.2 pp year on year in the working paper) | Kamiya, Kang, Kim, Milidonis & Stulz, *Journal of Financial Economics* 139(3), 2021; NBER w24409 | High (direction), medium (size) |
+| "Lost business" is ~31% of breach cost ($1.38M of $4.44M average) | IBM, Cost of a Data Breach Report 2025 | Medium |
 
 Links:
 - https://www.brighttalk.com/resource/core/447335/benchmarking-roundup---summary-of-2023-service-and-support-benchmarks-v3_954461.pdf
@@ -480,3 +486,6 @@ Links:
 - https://www.itpro.com/strategy/21273/it-investment-still-about-keeping-the-lights-on
 - https://www.csoonline.com/article/3698277/shadow-it-is-increasing-and-so-are-the-associated-security-risks.html
 - https://www.techtarget.com/it-strategy/tip/What-are-the-pros-and-cons-of-shadow-IT
+- https://econpapers.repec.org/RePEc:eee:jfinec:v:139:y:2021:i:3:p:719-749
+- https://www.nber.org/digest/jun18/economic-and-financial-consequences-corporate-cyberattacks
+- https://www.ibm.com/think/insights/data-matters/cost-of-a-data-breach

@@ -33,6 +33,8 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
     for (const sl of TIER1_SLOTS) if (!(sl.id in slots)) slots[sl.id] = sl.initial;
     return { ...st, requests: { open: [], active: null, nextUid: 1, nextAt: (st.day as number) + 5, delivered: [], refused: [] } };
   },
+  // v4: breach fallout (D42).
+  3: (st) => ({ ...st, security: { ...(st.security as object), fallout: 0 } }),
 };
 
 export function serialize(s: GameState, now = Date.now()): string {

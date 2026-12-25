@@ -92,6 +92,9 @@ export const TIER1 = {
   securityActHeadcount: 30,
   /** Incidents/day per unit of exposure and threat weight, before controls. */
   incidentBase: 0.012,
+  /** Breach fallout (D42): growth × (1 − fallout); fallout decays with this time constant (days) up to this cap. */
+  falloutDecayDays: 30,
+  falloutMax: 0.6,
 
   // ── department requests (D39): IT as the growth engine ──
   requestStartHeadcount: 16,

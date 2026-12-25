@@ -106,6 +106,14 @@ export const FINANCE = {
 };
 
 /** Department requests (D39). {name} = the request, {apps} = shadow apps. */
+/** Breach fallout (D42): Sales hears about it first. */
+export const FALLOUT_LINES = [
+  'two prospects just paused their trials. one of them sent us a link to a forum thread about us',
+  'renewal call went weird. they asked if we "take security seriously". i said yes. they asked how',
+  'a customer wants our incident report before they sign the expansion. do we have an incident report',
+  'lost a deal this morning. they didn\'t say why. they didn\'t have to',
+];
+
 export const REQUEST_LINES = {
   lapse: [
     'never mind, we bought "{name}" ourselves. it\'s on the company card. you\'ll hear about it when it breaks',

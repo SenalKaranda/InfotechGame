@@ -6,6 +6,8 @@ import { it } from 'vitest';
 import { TIER1, TIME } from '../src/content/company';
 import { ITEM, SLOT_ITEMS } from '../src/content/items';
 import { advise } from '../src/sim/advisor';
+import { PROJECT } from '../src/content/projects';
+import { REQUEST } from '../src/content/requests';
 import { computeRates } from '../src/sim/rates';
 import { newGame, type GameState } from '../src/sim/state';
 import { applyCommand, canBuy, canContract, canExpand, canHire, canStartProject, canStartRequest, step, type SimEvent } from '../src/sim/step';
@@ -25,8 +27,10 @@ function priorities(s: GameState): string[] {
   const upkeepFirst = computeRates(s).upkeepShare > 0.33;
   const base = upkeepFirst ? ['scripts', 'patching', 'consolidate', 'sso', 'kb', 'sspr', 'image'] : ['kb', 'sspr', 'scripts', 'patching', 'image', 'consolidate', 'sso'];
   if (ignoreSecurity) return base;
-  // Once the security act starts, MFA and backups jump the queue.
-  return s.flags.secAct ? ['mfa', 'backups', ...base] : [...base, 'mfa', 'backups'];
+  // Once the security act starts: MFA first (cheap, stops the commonest attack, wins the Globex
+  // deal). Backups next, unless upkeep is eating the team: then fix upkeep first, like the advisor.
+  if (!s.flags.secAct) return [...base, 'mfa', 'backups'];
+  return upkeepFirst ? ['mfa', 'scripts', 'patching', 'consolidate', 'backups', ...base] : ['mfa', 'backups', ...base];
 }
 
 const active: Policy = (s, out) => {
@@ -75,11 +79,17 @@ const active: Policy = (s, out) => {
   // Department requests: take one when it's about to lapse, or when no project is worth starting.
   const calmEnough = r.utilization < 0.95 || s.backlog < 8;
   // Only with headroom: a request grows the company, which the team then has to support.
-  if (!ignoreRequests && s.requests.active === null && r.utilization < 0.85) {
+  if (!ignoreRequests && s.requests.active === null) {
     const startable = s.requests.open.filter((q) => !canStartRequest(s, q.uid)).sort((a, b) => a.expires - b.expires);
-    const projectReady = priorities(s).some((id) => !canStartProject(s, id));
-    const pick = startable.find((q) => q.expires - s.day < 20) ?? (!projectReady ? startable[0] : undefined);
-    if (pick && s.budget - pick.cost > 1500) applyCommand(s, { type: 'startRequest', uid: pick.uid }, out);
+    // An enterprise deal whose questionnaire passes is the best money in the game: take it as soon as
+    // the team can spare a quarter of its time (it stays open for months).
+    const deal = startable.find((q) => REQUEST[q.id].needs?.length);
+    if (deal && r.utilization < 1 && s.budget - deal.cost > 500) applyCommand(s, { type: 'startRequest', uid: deal.uid }, out);
+    else if (r.utilization < 0.85) {
+      const projectReady = priorities(s).some((id) => !canStartProject(s, id));
+      const pick = startable.find((q) => q.expires - s.day < 20) ?? (!projectReady ? startable[0] : undefined);
+      if (pick && s.budget - pick.cost > 1500) applyCommand(s, { type: 'startRequest', uid: pick.uid }, out);
+    }
   }
   // Projects in a sensible order, but not while the queue is on fire.
   if (!s.activeProject && s.budget > 3000 && calmEnough) {
@@ -109,7 +119,10 @@ const follower: Policy = (s, out) => {
       if (!s.card) break;
     }
   }
-  const a = advise(s, computeRates(s))[0]?.action;
+  // With ignoreSecurity, skip advice to run a security project or an enterprise deal; take the next line.
+  const skip = (x: NonNullable<ReturnType<typeof advise>[number]['action']>) =>
+    ignoreSecurity && ((x.kind === 'project' && PROJECT[x.id].kind === 'security') || (x.kind === 'request' && !!REQUEST[s.requests.open.find((q) => q.uid === x.uid)?.id ?? '']?.needs));
+  const a = advise(s, computeRates(s)).map((x) => x.action).find((x) => x && !skip(x));
   if (!a) return;
   const quiet: SimEvent[] = [];
   switch (a.kind) {
@@ -229,6 +242,9 @@ function stats(policy: Policy, seed: number, days: number) {
   let incidents = 0;
   let outageDays = 0;
   let seriesA = Infinity;
+  // Breach fallout (D42): average growth lost to it from the security act (~10 min) to Series A.
+  let falloutSum = 0;
+  let falloutDays = 0;
   // "Nothing to do": the longest gap between real decisions (a purchase, hire, project or request
   // started) between minutes 6 and 24, the stretch playtesters called slack.
   let lastDecision = 60;
@@ -245,14 +261,43 @@ function stats(policy: Policy, seed: number, days: number) {
     step(s, TIME.dt, out);
     incidents += out.filter((e) => e.type === 'incident').length;
     if (s.outage.remaining > 0) outageDays += TIME.dt;
+    if (s.flags.secAct && seriesA === Infinity) {
+      falloutSum += s.security.fallout * TIME.dt;
+      falloutDays += TIME.dt;
+    }
     if (seriesA === Infinity && s.company.headcount >= 60) seriesA = s.day;
   }
   longestGap = Math.max(longestGap, Math.min(240, s.day) - lastDecision);
   const major = s.qbr.history.reduce((a, q) => a + (q.incidents ?? 0), 0) + s.security.majorThisQuarter;
   const toMin = (d: number) => (d * TIME.secondsPerDay) / 60;
-  return { incidents, major, outageDays, seriesA: toMin(seriesA), confidence: s.confidence, gap: toMin(longestGap), delivered: s.requests.delivered.length, apps: s.apps, globex: s.requests.delivered.includes('globex') };
+  return { incidents, major, outageDays, seriesA: toMin(seriesA), confidence: s.confidence, gap: toMin(longestGap), delivered: s.requests.delivered.length, apps: s.apps, globex: s.requests.delivered.includes('globex'), fallout: falloutDays ? falloutSum / falloutDays : 0 };
 }
 
+/** SIDE=<seed> npm run balance: the same seed with and without security, side by side. */
+const SIDE = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.SIDE;
+it.runIf(!!SIDE)('side by side: security vs not, one seed', () => {
+  const rows: string[][] = [[], []];
+  [false, true].forEach((sec, k) => {
+    ignoreSecurity = sec;
+    const s = newGame(Number(SIDE));
+    const out: SimEvent[] = [];
+    for (let i = 0; i < Math.round(220 / TIME.dt); i++) {
+      out.length = 0;
+      if (i % 10 === 0) active(s, out);
+      step(s, TIME.dt, out);
+      for (const e of out) if (e.type === 'cardResolved' || e.type === 'project' || e.type === 'hire' || e.type === 'requestDone' || e.type === 'expand') rows[k].push(`    d${s.day.toFixed(0)} ${e.type} ${'id' in e ? e.id : 'name' in e ? e.name : ''}`);
+      if (i % 200 === 0 && s.day >= 90) {
+        const r = computeRates(s);
+        rows[k].push(`d${s.day.toFixed(0)} H=${s.company.headcount.toFixed(1)} $${s.budget.toFixed(0)} techs=${s.techs.length}+${s.contractors.length} util=${r.utilization.toFixed(2)} proj=${s.activeProject} grow=${r.growthPerDay.toFixed(2)} trust=${(1 - s.security.fallout).toFixed(2)} en=${(1 + r.enablement).toFixed(2)} conf=${s.confidence.toFixed(0)} csat=${s.kpi.csat.toFixed(0)} svc=${r.growthParts[1].value}`);
+      }
+    }
+  });
+  ignoreSecurity = false;
+  console.log('--- WITH security ---\n' + rows[0].join('\n') + '\n--- WITHOUT security ---\n' + rows[1].join('\n'));
+});
+
+/** SEEDS=<n> npm run balance: more seeds for the matrix (default 20). Paired effects under ~1 min need 40+. */
+const SEEDS = Number((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.SEEDS ?? 20);
 it('do choices matter? (20 seeds, 300 days)', () => {
   const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
   const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
@@ -261,17 +306,30 @@ it('do choices matter? (20 seeds, 300 days)', () => {
     ['IGNORES security ', true, false],
     ['IGNORES requests ', false, true],
   ];
-  for (const [label, sec, req] of [...configs, ['ADVISOR FOLLOWER ', false, false] as [string, boolean, boolean]]) {
+  const all: Record<string, ReturnType<typeof stats>[]> = {};
+  for (const [label, sec, req] of [...configs, ['ADVISOR FOLLOWER ', false, false], ['FOLLOWER no sec  ', true, false]] as [string, boolean, boolean][]) {
     ignoreSecurity = sec;
     ignoreRequests = req;
-    const runs = Array.from({ length: 20 }, (_, i) => stats(label.startsWith('ADVISOR') ? follower : active, 100 + i, 300));
+    const runs = Array.from({ length: SEEDS }, (_, i) => stats(label.startsWith('ADVISOR') || label.startsWith('FOLLOWER') ? follower : active, 100 + i, 300));
+    all[label.trim()] = runs;
     console.log(
-      `${label}: Series A median ${median(runs.map((r) => r.seriesA)).toFixed(1)} min (missed ${runs.filter((r) => r.seriesA === Infinity).length}/20) | ` +
+      `${label}: Series A median ${median(runs.map((r) => r.seriesA)).toFixed(1)} min (missed ${runs.filter((r) => r.seriesA === Infinity).length}/${SEEDS}) | ` +
         `incidents ${avg(runs.map((r) => r.incidents)).toFixed(1)}, major ${avg(runs.map((r) => r.major)).toFixed(1)} | outage days ${avg(runs.map((r) => r.outageDays)).toFixed(1)} | ` +
-        `board ${avg(runs.map((r) => r.confidence)).toFixed(0)} | requests ${avg(runs.map((r) => r.delivered)).toFixed(1)} | apps ${avg(runs.map((r) => r.apps)).toFixed(0)} | globex ${runs.filter((r) => r.globex).length}/20 | ` +
+        `board ${avg(runs.map((r) => r.confidence)).toFixed(0)} | requests ${avg(runs.map((r) => r.delivered)).toFixed(1)} | apps ${avg(runs.map((r) => r.apps)).toFixed(0)} | globex ${runs.filter((r) => r.globex).length}/${SEEDS} | growth lost to breaches ${(100 * avg(runs.map((r) => r.fallout))).toFixed(0)}% | ` +
         `longest idle gap (6–24 min) median ${median(runs.map((r) => r.gap)).toFixed(1)} min`,
     );
   }
   ignoreSecurity = false;
   ignoreRequests = false;
+  // Same seeds, paired: a median of medians hides a payoff that only shows up seed by seed.
+  const paired = (a: string, b: string) => {
+    const d = all[a].map((r, i) => r.seriesA - all[b][i].seriesA).filter((x) => Number.isFinite(x));
+    const faster = d.filter((x) => x < -0.05).length;
+    const slower = d.filter((x) => x > 0.05).length;
+    console.log(`paired, same seeds: "${a}" vs "${b}": faster in ${faster}/${d.length}, slower in ${slower}, median Δ ${median(d).toFixed(1)} min, mean Δ ${avg(d).toFixed(1)} min`);
+    if (SEEDS <= 20) console.log(`  per seed Δ: ${all[a].map((r, i) => `${100 + i}:${(r.seriesA - all[b][i].seriesA).toFixed(1)}`).join(' ')}`);
+  };
+  paired('does everything', 'IGNORES security');
+  paired('ADVISOR FOLLOWER', 'FOLLOWER no sec');
+  paired('does everything', 'IGNORES requests');
 });

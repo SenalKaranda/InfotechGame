@@ -17,6 +17,11 @@ export interface Effects {
   apps?: number;
   /** Team burnout change. */
   burnout?: number;
+  /**
+   * Customers heard about it (D42): growth × (1 − fallout), fading over ~2 months.
+   * Stacks with earlier fallout, up to a cap.
+   */
+  fallout?: number;
   flag?: string;
 }
 
@@ -188,11 +193,11 @@ export const SECURITY_CARDS: Card[] = [
     weight: 0,
     security: { weight: 1, cut: { mfa: 0.1, sso: 0.8, training: 0.7 } },
     options: [
-      { id: 'contain', label: 'Lock the account, reset it, check the mailbox rules', hint: '−$1,500 (forensics) · +8 tickets', effects: { budget: -1500, backlog: 8 }, result: 'Found a forwarding rule sending every invoice to "acc0unts@". Deleted. Priya is mortified; it was a very convincing invoice.' },
-      { id: 'reset_all', label: 'Force a password reset for everyone', hint: '+15 tickets · CSAT −4', effects: { backlog: 15, csat: -4 }, result: 'Everyone resets. Half of them pick last year\'s password with a 2 on the end.' },
+      { id: 'contain', label: 'Lock the account, reset it, check the mailbox rules', hint: '−$1,500 (forensics) · +8 tickets · growth −20% (fades)', effects: { budget: -1500, backlog: 8, fallout: 0.2 }, result: 'Found a forwarding rule sending every customer invoice to "acc0unts@". Two customers got very convincing "new bank details" emails. Sales is making apology calls.' },
+      { id: 'reset_all', label: 'Force a password reset for everyone', hint: '+15 tickets · CSAT −4 · growth −20% (fades)', effects: { backlog: 15, csat: -4, fallout: 0.2 }, result: 'Everyone resets. Half of them pick last year\'s password with a 2 on the end. Two customers had already received "new bank details" from Priya.' },
       {
-        id: 'ignore', label: 'It\'s probably the VPN', hint: '50%: it was the VPN · 50%: invoice fraud (−$5,000, board −6)', isDefault: true, effects: {}, result: 'It was the VPN. This time.',
-        risk: { p: 0.5, effects: { budget: -5000, confidence: -6, csat: -3 }, result: 'It was not the VPN. A supplier was paid $5,000 into a new bank account after a very polite email from "Priya".' },
+        id: 'ignore', label: 'It\'s probably the VPN', hint: '50%: it was the VPN · 50%: customers get scammed (−$5,000, board −6, growth −35%)', isDefault: true, effects: {}, result: 'It was the VPN. This time.',
+        risk: { p: 0.5, effects: { budget: -5000, confidence: -6, csat: -3, fallout: 0.35 }, result: 'It was not the VPN. Two customers paid invoices into a new bank account after a very polite email from "Priya". You credit them $5,000. Their lawyers would like a call anyway.' },
       },
     ],
   },
@@ -206,13 +211,13 @@ export const SECURITY_CARDS: Card[] = [
     minHeadcount: 35,
     security: { weight: 0.6, cut: { patching: 0.6, mfa: 0.7, training: 0.6 } },
     options: [
-      { id: 'restore', label: 'Restore from backups', hint: 'Needs: tested backups · 1-day outage · +10 tickets', requires: { project: 'backups' }, effects: { outage: 1, backlog: 10 }, result: 'Wiped, restored, back by tomorrow. The backups everyone teased you for testing just paid for themselves.' },
+      { id: 'restore', label: 'Restore from backups', hint: 'Needs: tested backups · 1-day outage · +10 tickets · growth −5% (fades)', requires: { project: 'backups' }, effects: { outage: 1, backlog: 10, fallout: 0.05 }, result: 'Wiped, restored, back by tomorrow. The backups everyone teased you for testing just paid for themselves.' },
       {
-        id: 'pay', label: 'Pay the ransom', hint: '−$12,000 · integrity −3 · board −4 · 70%: 1-day outage · 30%: the key doesn\'t work', requires: { budget: 12000 },
-        effects: { budget: -12000, integrity: -3, confidence: -4, outage: 1 }, result: 'The decryptor works, slowly. The attackers ask you to rate your experience.',
-        risk: { p: 0.3, effects: { budget: -12000, integrity: -3, confidence: -10, outage: 4 }, result: 'You paid. The decryptor crashes at 61%. You rebuild anyway.' },
+        id: 'pay', label: 'Pay the ransom', hint: '−$12,000 · integrity −3 · board −4 · growth −20% (fades) · 70%: 1-day outage · 30%: the key doesn\'t work (4-day outage, board −10, growth −30%)', requires: { budget: 12000 },
+        effects: { budget: -12000, integrity: -3, confidence: -4, outage: 1, fallout: 0.2 }, result: 'The decryptor works, slowly. The attackers ask you to rate your experience. They also kept a copy of the customer list.',
+        risk: { p: 0.3, effects: { budget: -12000, integrity: -3, confidence: -10, outage: 4, fallout: 0.3 }, result: 'You paid. The decryptor crashes at 61%. You rebuild anyway, and the customer list turns up on a leak site.' },
       },
-      { id: 'rebuild', label: 'Rebuild everything from scratch', hint: '4-day outage · +15 tickets · board −10 · tech debt −0.05 (clean slate)', isDefault: true, effects: { outage: 4, backlog: 15, confidence: -10, techDebt: -0.05 }, result: 'Four days of reinstalling everything. Sales, hiring and the printer all stop. Only the printer seems relieved.' },
+      { id: 'rebuild', label: 'Rebuild everything from scratch', hint: '4-day outage · +15 tickets · board −10 · growth −30% (fades) · tech debt −0.05 (clean slate)', isDefault: true, effects: { outage: 4, backlog: 15, confidence: -10, techDebt: -0.05, fallout: 0.3 }, result: 'Four days of reinstalling everything. Sales, hiring and the printer all stop. Customers notice. Only the printer seems relieved.' },
     ],
   },
   {
@@ -224,11 +229,11 @@ export const SECURITY_CARDS: Card[] = [
     weight: 0,
     security: { weight: 1, cut: { sso: 0.5 }, perApp: true },
     options: [
-      { id: 'rotate', label: 'Revoke its access, rotate keys, audit integrations', hint: '−$400 · +8 tickets · 2 fewer apps', effects: { budget: -400, backlog: 8, apps: -2 }, result: 'Revoked. While you were in there you found two more integrations nobody uses. Gone.' },
-      { id: 'disclose', label: 'Tell affected customers, properly', hint: 'Board −3 · integrity +2', effects: { confidence: -3, integrity: 2 }, result: 'The board winces at the word "disclose". Customers appreciate hearing it from you, not the news.' },
+      { id: 'rotate', label: 'Revoke its access, rotate keys, audit integrations', hint: '−$400 · +8 tickets · 2 fewer apps · growth −5% (fades)', effects: { budget: -400, backlog: 8, apps: -2, fallout: 0.05 }, result: 'Revoked. While you were in there you found two more integrations nobody uses. Gone.' },
+      { id: 'disclose', label: 'Tell affected customers, properly', hint: 'Board −3 · integrity +2 · growth −5% (fades)', effects: { confidence: -3, integrity: 2, fallout: 0.05 }, result: 'The board winces at the word "disclose". Customers appreciate hearing it from you, not the news.' },
       {
-        id: 'wait', label: 'Wait for their next email', hint: 'Tech debt +0.03 · 30%: it gets worse (board −8)', isDefault: true, effects: { techDebt: 0.03 }, result: 'Their next email says "no further action needed". You choose to believe it.',
-        risk: { p: 0.3, effects: { techDebt: 0.03, confidence: -8 }, result: 'The breach included API keys to your CRM. A journalist calls the CEO. The CEO calls you.' },
+        id: 'wait', label: 'Wait for their next email', hint: 'Tech debt +0.03 · growth −10% (fades) · 30%: it gets worse (board −8, growth −35%)', isDefault: true, effects: { techDebt: 0.03, fallout: 0.1 }, result: 'Their next email says "no further action needed". You choose to believe it. Some customers read about it anyway.',
+        risk: { p: 0.3, effects: { techDebt: 0.03, confidence: -8, fallout: 0.35 }, result: 'The breach included API keys to your CRM. A journalist calls the CEO. The CEO calls you.' },
       },
     ],
   },
@@ -244,8 +249,8 @@ export const SECURITY_CARDS: Card[] = [
       { id: 'patched', label: 'Already patched (patch management)', hint: 'Nothing happens. That\'s the point.', requires: { project: 'patching' }, effects: {}, result: 'Patch management caught it on day one. Nobody notices. That\'s the job.' },
       { id: 'tonight', label: 'Emergency patch tonight', hint: 'Short outage · team burnout +10', effects: { outage: 0.3, burnout: 10 }, result: 'Patched by 1 am. Two people now hate maintenance windows, and they are right.' },
       {
-        id: 'window', label: 'Wait for Sunday\'s maintenance window', hint: '45%: someone gets in first (2-day outage, board −8)', isDefault: true, effects: {}, result: 'Patched on Sunday. Nobody got in. You will never know how close it was.',
-        risk: { p: 0.45, effects: { outage: 2, confidence: -8, techDebt: 0.03 }, result: 'Someone got in on Thursday. You found out on Saturday, from them.' },
+        id: 'window', label: 'Wait for Sunday\'s maintenance window', hint: '45%: someone gets in first (2-day outage, board −8, growth −25%)', isDefault: true, effects: {}, result: 'Patched on Sunday. Nobody got in. You will never know how close it was.',
+        risk: { p: 0.45, effects: { outage: 2, confidence: -8, techDebt: 0.03, fallout: 0.25 }, result: 'Someone got in on Thursday. You found out on Saturday, from them.' },
       },
     ],
   },

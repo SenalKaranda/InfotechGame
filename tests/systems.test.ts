@@ -237,8 +237,9 @@ describe('save v1 → v2 → v3 migration', () => {
     for (const k of ['mfa', 'backups', 'patching', 'sso', 'consolidate']) delete old.state.projects[k];
     for (const k of ['it_desk_4', 'it_desk_5', 'it_desk_6']) delete old.state.slots[k];
     const back = deserialize(JSON.stringify(old)).state;
-    expect(back.v).toBe(3);
+    expect(back.v).toBe(4);
     expect(back.requests.open).toEqual([]);
+    expect(back.security.fallout).toBe(0);
     expect(back.slots.it_desk_4).toBeNull();
     expect(back.apps).toBeCloseTo(TIER1.appsStart + TIER1.appsPerHire * (40 - TIER1.startHeadcount), 6);
     expect(back.contractors).toEqual([]);

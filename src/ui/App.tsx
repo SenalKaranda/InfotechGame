@@ -219,6 +219,9 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
             sfx.cash();
             toast('The IT area now has three more desk slots.', 'good');
             break;
+          case 'fallout':
+            toast(`Customers heard about it. Growth −${Math.round(e.amount * 100)}% for now, fading over ~2 months. Click the headcount for details.`, 'bad', 6000);
+            break;
           case 'cardResolved':
             if (e.auto) toast('A decision was made for you (default option).', 'info');
             break;

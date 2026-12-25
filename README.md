@@ -51,7 +51,7 @@ Settings (gear icon, top right): pixel size 1×–4×, outlines, sound volume, s
 | `npm run build` | Typecheck + production build into `dist/` (static files, relative paths) |
 | `npm run preview` | Serve the production build |
 | `npm test` | Unit tests: sim determinism, queue math, commands, cards, QBR, offline, saves, voxel baker |
-| `npm run balance` | Headless pacing probe over 40 game-minutes: idle, active, active-minus-one-system, and a bot that only follows the advice bar, plus 20-seed stats. `TRACE=<run name> npm run balance` prints that run's top advice |
+| `npm run balance` | Headless pacing probe over 40 game-minutes: idle, active, active-minus-one-system, and a bot that only follows the advice bar, plus 20-seed stats. `TRACE=<run name> npm run balance` prints that run's top advice; `SEEDS=40` for tighter paired comparisons; `SIDE=<seed>` prints one seed with and without security, side by side |
 | `npm run e2e` | Browser checks against a running dev server: UI smoke test, then a routing check that nobody walks through the IT partition; needs Playwright |
 
 ## Layout

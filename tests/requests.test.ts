@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { TIER1, TIER1_SLOTS } from '../src/content/company';
+import { TIER1, TIER1_SLOTS, TIME } from '../src/content/company';
+import { CARD, SECURITY_CARDS } from '../src/content/events';
 import { PROJECTS } from '../src/content/projects';
 import { REQUEST, REQUESTS } from '../src/content/requests';
 import { advise } from '../src/sim/advisor';
@@ -124,10 +125,12 @@ describe('department requests (D39)', () => {
     expect(out.some((e) => e.type === 'error')).toBe(true);
     expect(s.activeProject).toBeNull();
     expect(canStartRequest(s, uid)).toMatch(/MFA/);
+    // Globex asks for MFA only (D42), so the cheapest control can pay out before Series A.
     s.projects.mfa.done = true;
-    expect(canStartRequest(s, uid)).toMatch(/backups/i);
-    s.projects.backups.done = true;
     expect(canStartRequest(s, uid)).toBeNull();
+    // SOC 2 asks for more.
+    const soc = arrive(s, 'soc2');
+    expect(canStartRequest(s, soc)).toMatch(/single sign-on|patch/i);
   });
 
   it('the growth breakdown multiplies out to the growth rate', () => {
@@ -242,5 +245,100 @@ describe('advisor safety (found by the advisor-following bot)', () => {
     expect(r.expensePerDay).toBeGreaterThan(r.incomePerDay);
     const broke = advise(s, r).find((a) => a.id === 'broke');
     expect(broke?.action?.kind).toBe('letGo');
+  });
+});
+
+describe('breach fallout (D42): security pays in growth', () => {
+  function breached(option: string, card = 'account_takeover') {
+    const s = calm();
+    s.flags.secAct = true;
+    s.card = { id: card, deadline: s.day + 5 };
+    const out: SimEvent[] = [];
+    applyCommand(s, { type: 'chooseCard', option }, out);
+    return { s, out };
+  }
+
+  it('a contained account takeover still costs growth, and says so in the hint', () => {
+    const { s, out } = breached('contain');
+    const same = structuredClone(s);
+    same.security.fallout = 0;
+    const g0 = computeRates(same).growthPerDay;
+    expect(s.security.fallout).toBeCloseTo(0.2, 6);
+    expect(out.some((e) => e.type === 'fallout')).toBe(true);
+    expect(s.chat.at(-2)?.kind).toBe('request');
+    expect(computeRates(s).growthPerDay).toBeCloseTo(g0 * 0.8, 4);
+    const opt = CARD.account_takeover.options.find((o) => o.id === 'contain')!;
+    expect(opt.hint).toMatch(/growth −20%/);
+  });
+
+  it('every option that costs trust says so in its hint (no hidden gotchas)', () => {
+    for (const c of SECURITY_CARDS) {
+      for (const o of c.options) {
+        const f = o.effects.fallout ?? 0;
+        if (f > 0) expect(o.hint, `${c.id}/${o.id}`).toContain(`growth −${Math.round(f * 100)}%`);
+        const rf = o.risk?.effects.fallout ?? 0;
+        if (rf > 0) expect(o.hint, `${c.id}/${o.id} risk`).toContain(`growth −${Math.round(rf * 100)}%`);
+      }
+    }
+  });
+
+  it('fades over about two months, and stacks only up to the cap', () => {
+    const { s } = breached('contain');
+    const out: SimEvent[] = [];
+    for (let i = 0; i < 30 / TIME.dt; i++) step(s, TIME.dt, out);
+    expect(s.security.fallout).toBeCloseTo(0.2 * Math.exp(-1), 2);
+    for (let i = 0; i < 60 / TIME.dt; i++) step(s, TIME.dt, out);
+    expect(s.security.fallout).toBeLessThan(0.01);
+    s.security.fallout = 0.5;
+    s.card = { id: 'ransomware', deadline: s.day + 5 };
+    applyCommand(s, { type: 'chooseCard', option: 'rebuild' }, out);
+    expect(s.security.fallout).toBe(TIER1.falloutMax);
+  });
+
+  it('the growth breakdown shows customer trust, and still multiplies out', () => {
+    const { s } = breached('contain');
+    const r = computeRates(s);
+    const row = r.growthParts.find((p) => p.label === 'Customer trust');
+    expect(row?.value).toBe('×0.80');
+    const factor = r.growthParts.slice(1).reduce((a, p) => a * Number(p.value.replace('×', '')), 1);
+    expect(TIER1.growthPerDay * factor * s.company.headcount).toBeCloseTo(r.growthPerDay, 2);
+  });
+
+  it('the advisor names the breach as the reason growth slowed', () => {
+    const { s } = breached('contain');
+    const sec = advise(s, computeRates(s)).find((a) => a.id === 'security' || a.id === 'trust');
+    expect(sec?.text).toMatch(/wary after the breach: growth −20%/);
+  });
+
+  it('"deal ready" waits until the team can spare the time (found by the probe)', () => {
+    const s = calm();
+    s.flags.secAct = true;
+    s.projects.mfa.done = true;
+    arrive(s, 'globex');
+    let r = computeRates(s);
+    expect(r.utilization).toBeLessThan(1);
+    expect(advise(s, r).some((a) => a.id === 'deal-ready')).toBe(true);
+    r = { ...r, utilization: 1.2 };
+    expect(advise(s, r).some((a) => a.id === 'deal-ready')).toBe(false);
+  });
+
+  it('MFA is a one-off rollout spike now, not a permanent ticket tax', () => {
+    const s = calm();
+    const password0 = computeRates(s).mods.tickets.password;
+    s.activeProject = 'mfa';
+    s.projects.mfa.progress = PROJECTS.find((p) => p.id === 'mfa')!.effort - 0.001;
+    const backlog0 = s.backlog;
+    step(s, TIME.dt, []);
+    expect(s.projects.mfa.done).toBe(true);
+    expect(s.backlog).toBeGreaterThan(backlog0 + 10);
+    expect(computeRates(s).mods.tickets.password).toBe(password0);
+  });
+
+  it('MFA is what prevents it: account takeovers become rare', () => {
+    const s = calm();
+    s.flags.secAct = true;
+    const w0 = computeRates(s).incidentWeights.account_takeover;
+    s.projects.mfa.done = true;
+    expect(computeRates(s).incidentWeights.account_takeover).toBeCloseTo(w0 * 0.1, 6);
   });
 });

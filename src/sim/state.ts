@@ -2,7 +2,7 @@ import { TIER1, TIER1_SLOTS, TIME } from '../content/company';
 import { PROJECTS } from '../content/projects';
 
 /** The whole game is one JSON-safe object (TECH §4): no classes, maps or functions. */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export type Mode = 'standard' | 'challenge' | 'hardcore';
 
@@ -89,7 +89,8 @@ export interface GameState {
   nextContractorId: number;
   /** Apps and systems the company runs (D35). */
   apps: number;
-  security: { incidents: number; majorThisQuarter: number };
+  /** fallout (D42): 0–0.6, growth × (1 − fallout) while customers remember a breach. */
+  security: { incidents: number; majorThisQuarter: number; fallout: number };
   fiscal: { warnedFor: number; sweptTotal: number };
   /** Department requests (D39): delivered ones make the company grow faster. */
   requests: { open: OpenRequest[]; active: number | null; nextUid: number; nextAt: number; delivered: string[]; refused: string[] };
@@ -139,7 +140,7 @@ export function newGame(seed = (Date.now() % 2147483647) | 0, mode: Mode = 'stan
     contractors: [],
     nextContractorId: 1,
     apps: TIER1.appsStart,
-    security: { incidents: 0, majorThisQuarter: 0 },
+    security: { incidents: 0, majorThisQuarter: 0, fallout: 0 },
     fiscal: { warnedFor: -1, sweptTotal: 0 },
     requests: { open: [], active: null, nextUid: 1, nextAt: 0, delivered: [], refused: [] },
     burnout: 10,

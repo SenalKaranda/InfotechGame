@@ -43,6 +43,11 @@ export function computeMods(s: GameState): Mods {
 }
 
 /** Growth multiplier from delivered department requests (D39): 0.3 = growth +30%. */
+/** Days until breach fallout fades below 2% (D42). */
+export function falloutDaysLeft(fallout: number): number {
+  return fallout <= 0.02 ? 0 : Math.ceil(TIER1.falloutDecayDays * Math.log(fallout / 0.02));
+}
+
 export function enablementOf(s: GameState): number {
   return s.requests.delivered.reduce((a, id) => a + (REQUEST[id]?.boost ?? 0), 0);
 }
@@ -105,6 +110,8 @@ export interface Rates {
   growthPerDay: number;
   /** Why growth is what it is (positive growth only), for the headcount breakdown. */
   growthParts: { label: string; value: string; note?: string }[];
+  /** Breach fallout right now (D42), 0–0.6. */
+  fallout: number;
   /** Growth multiplier from delivered requests (D39). */
   enablement: number;
   hazardPerDay: number;
@@ -190,7 +197,10 @@ export function computeRates(s: GameState): Rates {
   const health = service > 0 ? service * confFactor : service;
   const enablement = enablementOf(s);
   const room = Math.max(0, 1 - H / T.capHeadcount);
-  const growthPerDay = health >= 0 ? T.growthPerDay * health * (1 + enablement) * H * room : T.growthPerDay * health * H;
+  // Breach fallout (D42): customers who heard about a breach buy less, for a while.
+  const fallout = s.security.fallout ?? 0;
+  const trust = 1 - fallout;
+  const growthPerDay = health >= 0 ? T.growthPerDay * health * (1 + enablement) * trust * H * room : T.growthPerDay * health * H;
   const growthParts = [
     { label: 'Base rate', value: `${(T.growthPerDay * 100).toFixed(2)}%/day`, note: 'per employee' },
     {
@@ -200,6 +210,9 @@ export function computeRates(s: GameState): Rates {
     },
     { label: 'Board confidence', value: `×${confFactor.toFixed(2)}`, note: `at ${Math.round(s.confidence)}` },
     { label: 'Business enablement', value: `×${(1 + enablement).toFixed(2)}`, note: `${s.requests.delivered.length} request${s.requests.delivered.length === 1 ? '' : 's'} delivered` },
+    ...(s.flags.secAct || fallout > 0
+      ? [{ label: 'Customer trust', value: `×${trust.toFixed(2)}`, note: fallout > 0.005 ? `after a breach · fading (${falloutDaysLeft(fallout)} days)` : 'no recent breach' }]
+      : []),
     { label: 'Room to grow', value: `×${room.toFixed(2)}`, note: `of ${T.capHeadcount}` },
   ];
   const onboardingPerDay = Math.max(0, growthPerDay) * T.onboardingTicketsPerHire * mods.tickets.onboarding;
@@ -266,7 +279,8 @@ export function computeRates(s: GameState): Rates {
     requestStaffDaysPerDay, utilization,
     waitDays, slaInstant, csatTarget, csatParts, deskCount: desks.length, freeDesks: desks.length - s.techs.length,
     infraUsers, infraUtil, blocked, productivity, revenuePerDay, incomePerDay, salaryPerDay, contractorCostPerDay,
-    opexPerDay: opex, expensePerDay, health, growthPerDay, growthParts, enablement, hazardPerDay, burnoutPenalty, burnoutRecovery, itemsCsat,
+    opexPerDay: opex, expensePerDay, health, growthPerDay, growthParts,
+    fallout, enablement, hazardPerDay, burnoutPenalty, burnoutRecovery, itemsCsat,
     carryoverCap, overCap, daysToQuarterEnd, securityActive, incidentPerDay, posture, incidentWeights,
   };
 }
