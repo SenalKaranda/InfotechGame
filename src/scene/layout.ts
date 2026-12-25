@@ -221,16 +221,17 @@ export function buildStartupLayout(): Layout {
   for (const y of [0.75, 2.25, 3.75, 5.25, 5.65]) props.push(prop('it_partition', IT_ZONE.x0, y, PI / 2, 0, 'Partition: IT department'));
   props.push(prop('sign_it', 15.5, 6.6, 0, 0, 'IT department sign'));
   props.push(prop('decal_it', 17.9, 6.4, 0, 0, 'Floor marking: IT'));
-  // The wallboard stands against the partition, facing the team (and the default camera).
-  props.push(prop('dashboard', 15.5, 3.45, PI / 2, 0, 'IT wallboard: the queue, live'));
+  // The wallboard stands at the open end of the IT area and faces south: at the default camera,
+  // so the service level's colour shows without rotating.
+  props.push(prop('dashboard', 20.8, 6.45, 0, 0, 'IT wallboard: the queue, live'));
   const player = deskSet(19.6, 2.2, 'south', 'player', 'Your desk', seats.length);
   props.push(...player.props);
   props.push(prop('monitor', 19.05, 2.38, PI + 0.25, 12, 'Second monitor'));
   props.push(prop('server_tower', 20.45, 2.6, PI, 0, '"The Server" (under your desk)'));
   props.push(prop('box_stack', 21.3, 0.8, 0.1, 0, 'Laptops awaiting imaging'));
   props.push(prop('desk_fan', 20.4, 2.1, PI - 0.4, 12, 'Desk fan'));
-  props.push(prop('filing_cabinet', 21.55, 4.2, -PI / 2, 0, 'Filing cabinet (warranty cards, 2009–2014)'));
-  props.push(prop('whiteboard', 21.6, 6.9, -PI / 2, 0, 'Whiteboard: the network diagram'));
+  props.push(prop('filing_cabinet', 21.55, 4.4, -PI / 2, 0, 'Filing cabinet (warranty cards, 2009–2014)'));
+  props.push(prop('whiteboard', 21.6, 2.75, -PI / 2, 0, 'Whiteboard: the network diagram'));
   seats.push(player.seat);
 
   const slots: SlotDef[] = [];

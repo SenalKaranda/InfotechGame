@@ -26,6 +26,7 @@ const SHADOW_BOX: Record<string, [number, number, number] | null> = {
   plant: [5, 5, 13],
   whiteboard: [24, 2, 26],
   sign_it: [3, 1, 24],
+  dashboard: [26, 2, 32],
   desk_fan: null,
   slot_marker: null,
 };
