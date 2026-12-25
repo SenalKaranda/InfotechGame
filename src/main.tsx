@@ -68,20 +68,36 @@ function syncView(): void {
 }
 
 let last = performance.now();
+let loopFailed = false;
 function loop(now: number): void {
+  // Ask for the next frame first, so one bad frame can't stop the game for good.
+  requestAnimationFrame(loop);
   const dt = Math.min(0.25, (now - last) / 1000);
   last = now;
-  // Hold the clock until the player has clicked "Start".
-  if (game.state.flags.welcomed) game.tick(dt);
-  syncView();
-  view.frame(Math.min(dt, 0.1));
-  requestAnimationFrame(loop);
+  try {
+    // Hold the clock until the player has clicked "Start".
+    if (game.state.flags.welcomed) game.tick(dt);
+    syncView();
+    view.frame(Math.min(dt, 0.1));
+  } catch (e) {
+    if (!loopFailed) console.error('Frame failed', e);
+    loopFailed = true;
+  }
 }
 requestAnimationFrame(loop);
 
 window.addEventListener('beforeunload', () => game.save());
+// A hidden tab gets no frames, so catch up when it comes back (R4a).
+let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') game.save();
+  if (document.visibilityState === 'hidden') {
+    game.save();
+    hiddenAt = Date.now();
+  } else if (hiddenAt) {
+    game.resume((Date.now() - hiddenAt) / 1000);
+    hiddenAt = 0;
+    last = performance.now();
+  }
 });
 
 // Debug handles for the e2e scripts and for playtesters poking at the console.

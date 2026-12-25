@@ -73,9 +73,9 @@ export const REQUESTS: RequestTemplate[] = [
   },
   {
     id: 'globex', dept: 'Sales', from: 'Dana (Sales)', name: 'Enterprise pilot: Globex',
-    ask: 'GLOBEX wants a pilot!! there\'s a 240-question security questionnaire. it asks about MFA and tested backups. we have those, right?',
-    desc: 'The first big customer. Their questionnaire needs MFA and tested backups.',
-    realWorld: 'Enterprise buyers send security questionnaires (often hundreds of questions) and want controls like MFA and tested backups before they sign.',
+    ask: 'GLOBEX wants a pilot!! there\'s a 240-question security questionnaire. question 1 is "do you enforce MFA?". we do, right?',
+    desc: 'The first big customer. Their questionnaire starts with MFA, and they won\'t sign without it.',
+    realWorld: 'Enterprise buyers send security questionnaires, often hundreds of questions long. MFA is near the top of every one.',
     cost: 500, effort: 6, apps: 0, boost: 0.22, shadowApps: 0, minHeadcount: 30, needs: ['mfa'], lapseDays: 80,
     thanks: 'GLOBEX SIGNED. the questionnaire came back with zero follow-ups. legal is framing it',
   },

@@ -159,7 +159,7 @@ export const BOARD = {
   ],
   /** D43: the insurer's list. {list} is the controls, {days} the days until the review that checks them. */
   ask: 'Our cyber insurer sent the renewal questionnaire. Page one asks for {list}. The board would like to tick those boxes at the review in {days} days.',
-  askMore: 'The insurer renewed, thanks to you. Next year\'s questionnaire is longer: it adds {new}. The board will check {list} at the review in {days} days.',
+  askMore: 'The insurer renewed, thanks to you. Their next questionnaire is longer: it adds {new}. The board will check {list} at the review in {days} days.',
   askAgain: 'The insurer\'s questionnaire still has blanks next to {missing}. The renewal quote came back with an extra comma in it. Same list at the review in {days} days.',
   controls: 'The insurer\'s questionnaire still has blanks next to {missing}. The premium is now a board agenda item.',
   honestMiss: [

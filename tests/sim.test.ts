@@ -128,14 +128,14 @@ describe('cards and QBR', () => {
 describe('offline', () => {
   it('simulates at reduced efficiency and resolves cards with defaults', () => {
     const s = newGame(41);
-    const rep = catchUp(s, 3600)!;
-    expect(rep.simulatedDays).toBeCloseTo((3600 * 0.2) / 6, 5);
+    const rep = catchUp(s, 600)!;
+    expect(rep.simulatedDays).toBeCloseTo((600 * 0.2) / 6, 5);
     expect(s.card).toBeNull();
     expect(s.qbr.pending).toBeNull();
   });
-  it('is capped at 12 hours', () => {
+  it('is capped in game days, not just hours (R1)', () => {
     const rep = catchUp(newGame(42), 48 * 3600)!;
-    expect(rep.simulatedDays).toBeCloseTo((12 * 3600 * 0.2) / 6, 5);
+    expect(rep.simulatedDays).toBe(30);
   });
   it('hardcore has no offline progress', () => {
     expect(catchUp(newGame(43, 'hardcore'), 3600)).toBeNull();

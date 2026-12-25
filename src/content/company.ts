@@ -12,6 +12,10 @@ export const TIME = {
   dt: 0.05,
   offlineEfficiency: 0.2,
   offlineCapHours: 12,
+  /** Time away never simulates more than this many game days (R1): at most one board review, never a collapse. */
+  offlineMaxDays: 30,
+  /** At most this many decisions get their default answer while you're away (R1). */
+  offlineMaxCards: 3,
 };
 
 export const TIER1 = {
