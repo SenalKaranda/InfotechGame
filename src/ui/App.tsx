@@ -278,7 +278,17 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
   return (
     <>
       <TopBar ctx={ctx} onSettings={() => setSettings(true)} />
-      {welcomed && <AdvisorBar ctx={ctx} />}
+      <div class="top-stack">
+        {welcomed && <AdvisorBar ctx={ctx} />}
+        {s.speed === 0 && <div class="paused">PAUSED · Space to resume</div>}
+        <div class="toasts">
+          {toasts.map((t) => (
+            <div class={`toast ${t.kind}`} key={t.id}>
+              {t.text}
+            </div>
+          ))}
+        </div>
+      </div>
       <LeftPanel ctx={ctx} />
       <div class="right-col">
         {selected ? <Inspector ctx={ctx} info={selected} onClose={() => setSelected(null)} /> : <GoalsPanel ctx={ctx} />}
@@ -298,14 +308,6 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
           {tip.text}
         </div>
       )}
-      {s.speed === 0 && <div class="paused">PAUSED · Space to resume</div>}
-      <div class="toasts">
-        {toasts.map((t) => (
-          <div class={`toast ${t.kind}`} key={t.id}>
-            {t.text}
-          </div>
-        ))}
-      </div>
       {floaters.map((f) => (
         <div class="floater" key={f.id} style={{ left: `${f.x}px`, top: `${f.y - 20}px` }}>
           {f.text}

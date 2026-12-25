@@ -918,7 +918,12 @@ export function Chat({ ctx }: { ctx: Ctx }) {
       <ul>
         {msgs.map((m) => (
           <li class={`msg ${m.kind}`}>
-            <b>{m.from}</b> <span>{m.text}</span>
+            <i class="avatar" aria-hidden="true">
+              {m.kind === 'system' ? '·' : m.kind === 'outage' ? '!' : m.from.replace(/[^A-Za-z]/g, '').charAt(0).toUpperCase() || '#'}
+            </i>
+            <div class="msg-body">
+              <b>{m.from}</b> <span>{m.text}</span>
+            </div>
           </li>
         ))}
       </ul>
