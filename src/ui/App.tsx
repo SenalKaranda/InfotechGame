@@ -5,7 +5,7 @@ import type { PickInfo } from '../scene/scene';
 import type { SimEvent } from '../sim/step';
 import type { WorldView } from '../world/view';
 import { CardModal, LoadProblemModal, MilestoneModal, OfflineModal, QbrModal, SettingsModal, WelcomeModal } from './modals';
-import { AdvisorBar, Chat, GoalsPanel, Inspector, LeftPanel, RequestsPanel, RoleTag, TopBar } from './panels';
+import { AdvisorBar, Chat, GoalsPanel, Inspector, LeftPanel, openDrill, RequestsPanel, RoleTag, TopBar } from './panels';
 import { GOALS } from '../sim/goals';
 import { askNames } from '../sim/step';
 import { REQUEST } from '../content/requests';
@@ -58,7 +58,12 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
     void el.offsetWidth; // restart the animation
     el.classList.toggle('flash', true);
   };
-  const showProject = (id: string) => flash(`proj-${id}`);
+  const showProject = (id: string) => {
+    // The project list lives in a drill-down beside the left panel: open it, then point at the project.
+    openDrill('projects');
+    refresh();
+    requestAnimationFrame(() => flash(`proj-${id}`));
+  };
   const ctx: Ctx = { game, view, sfx, refresh, showSlot, showProject, flash };
   const [hover, setHover] = useState<PickInfo | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);

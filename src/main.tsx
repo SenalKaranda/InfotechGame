@@ -4,7 +4,9 @@ import { TIER1_SLOTS } from './content/company';
 import { Game } from './game/controller';
 import { storedNumber } from './game/storage';
 import { App } from './ui/App';
+import { desksFor, visibleEmployees } from './scene/layout';
 import { ROW } from './voxel/palette';
+import { initReduceMotion } from './world/motion';
 import { WorldView } from './world/view';
 import './styles.css';
 
@@ -23,7 +25,7 @@ try {
   throw e;
 }
 view.settings.pixelScale = Math.round(storedNumber('infotech.pixelScale', 2, 1, 4));
-view.settings.reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+initReduceMotion(view);
 
 const game = new Game();
 const sfx = new Sfx();
@@ -38,7 +40,7 @@ const AMBIENT_OUTAGE: [number, number, number] = [0.78, 0.74, 0.8];
 /** Visible bubbles: 1:1 for small queues, then sqrt so a 200-ticket backlog doesn't drown the office. */
 function bubblesFor(backlog: number): number {
   const b = Math.max(0, backlog);
-  return b <= 6 ? Math.round(b) : Math.min(16, Math.round(6 + Math.sqrt(b - 6) * 1.5));
+  return b <= 6 ? Math.round(b) : Math.min(24, Math.round(6 + Math.sqrt(b - 6) * 1.8));
 }
 
 function syncView(): void {
@@ -46,7 +48,8 @@ function syncView(): void {
   const r = game.rates;
   const filled = new Set(ALL_SLOTS.filter((id) => s.slots[id]));
   view.scene.setTargets({
-    employees: Math.min(16, Math.floor(s.company.headcount)),
+    employees: visibleEmployees(s.company.headcount),
+    desks: desksFor(view.scene.layout, Math.max(s.company.headcount, s.company.peakHeadcount)),
     itStaff: s.techs.length,
     bubbles: bubblesFor(s.backlog),
     filledSlots: filled,

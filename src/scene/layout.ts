@@ -1,5 +1,6 @@
 import { ROW } from '../voxel/palette';
 import { VOX_PER_M, hash3 } from '../voxel/model';
+import { TIER1 } from '../content/company';
 import type { SlotType } from '../content/items';
 
 export type { SlotType };
@@ -30,6 +31,10 @@ export interface PropDef {
   /** Drawn only when this flag is set (e.g. 'annex'), or only while it isn't. */
   when?: string;
   unless?: string;
+  /** Arrives with the company: drawn once more than this many employee desks are installed… */
+  fromSeat?: number;
+  /** …or makes way for them: drawn only until then. */
+  untilSeat?: number;
 }
 
 export interface SeatDef {
@@ -38,6 +43,8 @@ export interface SeatDef {
   yaw: number;
   kind: 'employee' | 'it' | 'player';
   slot?: string;
+  /** The spot behind the chair: people get to and from the seat along the row behind it, not through their neighbours. */
+  back?: Waypoint;
 }
 
 export interface WallDef {
@@ -76,6 +83,8 @@ export interface Layout {
   seats: SeatDef[];
   slots: SlotDef[];
   waypoints: Record<string, Waypoint>;
+  /** Employee desks arrive a block at a time: the desk count after each block. */
+  deskBlocks: number[];
 }
 
 function prop(model: string, xm: number, ym: number, yaw = 0, zv = 0, name = model, extra: Partial<PropDef> = {}): PropDef {
@@ -88,7 +97,7 @@ function prop(model: string, xm: number, ym: number, yaw = 0, zv = 0, name = mod
  * will put the returned seat in `seats`. A desk in a slot follows what was bought for it:
  * folding table, standard desk, or the desk with two monitors.
  */
-function deskSet(xm: number, ym: number, facing: 'north' | 'south', kind: SeatDef['kind'], name: string, seatIndex: number, slot?: string) {
+function deskSet(xm: number, ym: number, facing: 'north' | 'south', kind: SeatDef['kind'], name: string, seatIndex: number, slot?: string, lite = false) {
   const dir = facing === 'north' ? 1 : -1;
   const deskYaw = facing === 'north' ? 0 : PI;
   const sitterYaw = facing === 'north' ? PI : 0;
@@ -99,7 +108,7 @@ function deskSet(xm: number, ym: number, facing: 'north' | 'south', kind: SeatDe
     prop('desk', xm, ym, deskYaw, 0, name, only('standard_desk', 'dual_monitor_desk')),
     prop('monitor', xm, ym + dir * 0.18, deskYaw, 12, 'Monitor', { ...only('folding_table', 'standard_desk'), ...screen }),
     prop('keyboard', xm, ym - dir * 0.16, deskYaw, 12, 'Keyboard and mouse', extra),
-    prop('tower_pc', xm + dir * 0.55, ym + dir * 0.05, deskYaw, 0, 'Desktop PC', extra),
+    ...(lite ? [] : [prop('tower_pc', xm + dir * 0.55, ym + dir * 0.05, deskYaw, 0, 'Desktop PC', extra)]),
     prop('chair', xm, ym - dir * 0.78, sitterYaw, 0, 'Office chair', extra),
   ];
   if (slot) {
@@ -109,6 +118,7 @@ function deskSet(xm: number, ym: number, facing: 'north' | 'south', kind: SeatDe
     props.push(prop('monitor', xm + dir * 0.3, ym + dir * 0.16, deskYaw - 0.22, 12, 'Second monitor', { ...only('dual_monitor_desk'), ...screen }));
   }
   const seat: SeatDef = { x: xm * M, y: (ym - dir * 0.78) * M, yaw: sitterYaw, kind, ...extra };
+  if (kind === 'employee') seat.back = { x: seat.x, y: (ym - dir * 1.38) * M };
   return { props, seat };
 }
 
@@ -146,6 +156,28 @@ export const IT_ZONE = { x0: 15, x1: 22, y0: 0, y1: 7 };
 export const ANNEX_ZONE = { x0: 15, x1: 22, y0: 7, y1: 11 };
 /** Gap between the two rows of IT desks, used as the walkway out of the back row. */
 export const IT_LANE_X = 18.4;
+
+/**
+ * How many employees the office shows (R13). One person per employee until the floor is full of
+ * proper clusters; after that the picture is a sample, like the ticket bubbles: the last desks
+ * (a bench along the south wall, then the breakout corner) fill as the company heads for
+ * Series A, where this office is bursting.
+ */
+export const EMPLOYEE_SEATS = 44;
+const ONE_TO_ONE = 34;
+
+export function visibleEmployees(headcount: number): number {
+  const h = Math.floor(headcount);
+  if (h <= ONE_TO_ONE) return Math.max(0, h);
+  const full = TIER1.milestoneHeadcount;
+  return Math.min(EMPLOYEE_SEATS, ONE_TO_ONE + Math.round(((h - ONE_TO_ONE) * (EMPLOYEE_SEATS - ONE_TO_ONE)) / (full - ONE_TO_ONE)));
+}
+
+/** Desks installed for a company that has been this big: whole blocks, bought just before they're needed. */
+export function desksFor(layout: Layout, peakHeadcount: number): number {
+  const need = visibleEmployees(peakHeadcount);
+  return layout.deskBlocks.find((n) => n >= need) ?? EMPLOYEE_SEATS;
+}
 
 export function buildStartupLayout(): Layout {
   const W = 22;
@@ -186,8 +218,8 @@ export function buildStartupLayout(): Layout {
   const walls: WallDef[] = [];
   const win = (idx: number[]) => Object.fromEntries(idx.map((i) => [i, 'wall_window']));
   wallRun(walls, 'x', 0, 0, W, [0, -1], { 10: 'wall_door', 5: 'wall_poster', 13: 'wall_clock' });
-  wallRun(walls, 'x', D, 0, W, [0, 1], { ...win([2, 3, 6, 7, 10, 11, 14, 15]), 5: 'wall_clock', 8: 'wall_poster', 12: 'wall_board', 13: 'wall_poster' });
-  wallRun(walls, 'y', 0, 0, D, [-1, 0], { ...win([6, 7]), 3: 'wall_board' });
+  wallRun(walls, 'x', D, 0, W, [0, 1], { ...win([2, 3, 6, 7, 10, 11, 14, 15]), 5: 'wall_clock', 8: 'wall_poster', 12: 'wall_poster', 16: 'wall_board', 17: 'wall_poster' });
+  wallRun(walls, 'y', 0, 0, D, [-1, 0], { ...win([6, 7]), 8: 'wall_board' });
   wallRun(walls, 'y', W, 0, D, [1, 0], { ...win([2, 3, 6, 7]), 9: 'wall_board' });
   // Server closet (x 18..22, y 11..15): normals point OUT of the closet.
   wallRun(walls, 'x', 11, 18, W, [0, -1], { 19: 'wall_doorway' });
@@ -200,6 +232,7 @@ export function buildStartupLayout(): Layout {
   const seats: SeatDef[] = [];
 
   // ── open-plan: 4 clusters of 4 desks (16 seats; the startup starts with 12) ──
+  // Aisles run north–south at x = 1.9, 8.25 and 14.5 m (see AISLES_X in scene.ts); keep them clear.
   const clusters: [number, number][] = [[5.5, 4.6], [11, 4.6], [5.5, 9.4], [11, 9.4]];
   let n = 0;
   for (const [cx, cy] of clusters) {
@@ -215,22 +248,53 @@ export function buildStartupLayout(): Layout {
   }
   // A little personal clutter.
   props.push(prop('paper_s', 10.0, 10.0, 0.2, 12, 'Printouts nobody will read'));
+  // ── growth (R13): desks that arrive as the company hires, a block at a time ──
+  // Bench desks: no tower PC (laptops by now), one thing on the desk, all of it bought in bulk.
+  const deskBlocks = [seats.length];
+  const block = (desks: [number, number, 'north' | 'south'][], extra: PropDef[] = []) => {
+    const fromSeat = deskBlocks[deskBlocks.length - 1];
+    for (const [x, ym, facing] of desks) {
+      const set = deskSet(x, ym, facing, 'employee', `Desk ${++n}`, seats.length, undefined, true);
+      for (const p of [...set.props, ...deskClutter(x, ym, facing, n).slice(0, 1)]) props.push({ ...p, fromSeat });
+      seats.push(set.seat);
+    }
+    for (const p of extra) props.push({ ...p, fromSeat });
+    deskBlocks.push(deskBlocks[deskBlocks.length - 1] + desks.length);
+  };
+  const facingPair = (x: number, cy: number): [number, number, 'north' | 'south'][] => [[x, cy - 0.45, 'north'], [x, cy + 0.45, 'south']];
+  const divider = (x: number, cy: number) => prop('cubicle_wall', x, cy, 0, 0, 'Cubicle partition');
+  // 17–24: each cluster gets a third pair on its outer side.
+  for (const [cx, cy] of clusters) {
+    const x = cx < 8 ? cx - 2.25 : cx + 2.25;
+    block(facingPair(x, cy), [divider(x, cy)]);
+  }
+  // 25–34: a third row of clusters along the north wall.
+  block([...facingPair(5.7, 12.9), ...facingPair(7.2, 12.9)], [divider(5.7, 12.9), divider(7.2, 12.9)]);
+  block([10.25, 11.75, 13.25].flatMap((x) => facingPair(x, 12.9)), [10.25, 11.75, 13.25].map((x) => divider(x, 12.9)));
+  // 35–40: a bench along the south wall, either side of the front door. People sit with their backs to the room.
+  block([4.0, 5.5, 7.0, 8.5, 12.5, 14.0].map((x) => [x, 0.55, 'south']));
+  // 41–44: the breakout corner becomes desks.
+  block([...facingPair(15.7, 12.9), ...facingPair(17.2, 12.9)], [divider(15.7, 12.9), divider(17.2, 12.9)]);
+  const SOUTH_BENCH = deskBlocks[deskBlocks.length - 3];
+  const BREAKOUT = deskBlocks[deskBlocks.length - 2];
+
 
   // ── IT department (SE): your desk + IT desk slots, behind a partition ──
   // Partition on the open-plan side (x = 15 m), stopping short of the corridor.
   for (const y of [0.75, 2.25, 3.75, 5.25, 5.65]) props.push(prop('it_partition', IT_ZONE.x0, y, PI / 2, 0, 'Partition: IT department'));
   props.push(prop('sign_it', 15.5, 6.6, 0, 0, 'IT department sign'));
   props.push(prop('decal_it', 17.9, 6.4, 0, 0, 'Floor marking: IT'));
-  // The wallboard stands against the partition, facing the team (and the default camera).
-  props.push(prop('dashboard', 15.5, 3.45, PI / 2, 0, 'IT wallboard: the queue, live'));
+  // The wallboard stands at the open end of the IT area and faces south: at the default camera,
+  // so the service level's colour shows without rotating.
+  props.push(prop('dashboard', 20.8, 6.45, 0, 0, 'IT wallboard: the queue, live'));
   const player = deskSet(19.6, 2.2, 'south', 'player', 'Your desk', seats.length);
   props.push(...player.props);
   props.push(prop('monitor', 19.05, 2.38, PI + 0.25, 12, 'Second monitor'));
   props.push(prop('server_tower', 20.45, 2.6, PI, 0, '"The Server" (under your desk)'));
   props.push(prop('box_stack', 21.3, 0.8, 0.1, 0, 'Laptops awaiting imaging'));
   props.push(prop('desk_fan', 20.4, 2.1, PI - 0.4, 12, 'Desk fan'));
-  props.push(prop('filing_cabinet', 21.55, 4.2, -PI / 2, 0, 'Filing cabinet (warranty cards, 2009–2014)'));
-  props.push(prop('whiteboard', 21.6, 6.9, -PI / 2, 0, 'Whiteboard: the network diagram'));
+  props.push(prop('filing_cabinet', 21.55, 4.4, -PI / 2, 0, 'Filing cabinet (warranty cards, 2009–2014)'));
+  props.push(prop('whiteboard', 21.6, 2.75, -PI / 2, 0, 'Whiteboard: the network diagram'));
   seats.push(player.seat);
 
   const slots: SlotDef[] = [];
@@ -285,23 +349,24 @@ export function buildStartupLayout(): Layout {
 
   // ── the corners nobody budgeted for ──
   // Breakout corner under the notice board, north wall.
-  props.push(prop('rug', 12.95, 13.75, 0, 0, 'Rug (the "collaboration zone")'));
-  props.push(prop('sofa', 12.95, 14.5, 0, 1, 'Sofa: seen three funding rounds'));
-  props.push(prop('coffee_table', 12.95, 13.45, 0, 1, 'Coffee table'));
+  // It lasts until the company needs the floor for desks.
+  props.push(prop('rug', 16.3, 13.75, 0, 0, 'Rug (the "collaboration zone")', { untilSeat: BREAKOUT }));
+  props.push(prop('sofa', 16.3, 14.5, 0, 1, 'Sofa: seen three funding rounds', { untilSeat: BREAKOUT }));
+  props.push(prop('coffee_table', 16.3, 13.45, 0, 1, 'Coffee table', { untilSeat: BREAKOUT }));
   // By the front door.
   props.push(prop('doormat', 10.5, 0.75, 0, 0, 'Doormat'));
-  props.push(prop('coat_rack', 9.3, 0.5, 0.3, 0, 'Coat rack'));
-  props.push(prop('plant', 11.9, 0.7, 2.1, 0, 'Office plant'));
-  props.push(prop('box_stack', 7.4, 0.7, -0.2, 0, 'Deliveries (for someone who left in June)'));
+  props.push(prop('coat_rack', 9.65, 0.4, 0.3, 0, 'Coat rack'));
+  props.push(prop('plant', 11.4, 0.5, 2.1, 0, 'Office plant'));
+  props.push(prop('box_stack', 7.4, 0.7, -0.2, 0, 'Deliveries (for someone who left in June)', { untilSeat: SOUTH_BENCH }));
   // Binders, against the walls you see from the default camera, so their spines face it.
-  props.push(prop('bookshelf', 16.9, 14.6, 0, 0, 'Binders: policies, audits, the 2016 DR plan'));
+  props.push(prop('bookshelf', 0.4, 2.95, PI / 2, 0, 'Binders: policies, audits, the 2016 DR plan'));
   props.push(prop('bookshelf', 0.4, 10.1, PI / 2, 0, 'Binders: more of them'));
 
   // ── greenery and filing ──
   props.push(prop('plant', 15.4, 0.7, 0, 0, 'Office plant'));
-  props.push(prop('plant', 0.6, 9.0, 1, 0, 'Office plant'));
-  props.push(prop('plant', 15.4, 14.4, 2, 0, 'Office plant (plastic)'));
-  props.push({ ...prop('plant', 8.3, 14.4, 0.5, 0, 'Office plant (nobody waters it)'), palRow: ROW.PLANT_DEAD });
+  props.push(prop('plant', 0.6, 6.1, 1, 0, 'Office plant'));
+  props.push(prop('plant', 15.4, 14.4, 2, 0, 'Office plant (plastic)', { untilSeat: BREAKOUT }));
+  props.push({ ...prop('plant', 4.65, 11.4, 0.5, 0, 'Office plant (nobody waters it)'), palRow: ROW.PLANT_DEAD });
   props.push(prop('filing_cabinet', 0.45, 4.6, PI / 2, 0, 'Filing cabinet'));
   props.push(prop('filing_cabinet', 0.45, 5.2, PI / 2, 0, 'Filing cabinet'));
 
@@ -310,13 +375,13 @@ export function buildStartupLayout(): Layout {
     water: { x: 1.2 * M, y: 12.2 * M },
     fridge: { x: 4.5 * M, y: 13.5 * M },
     printer: { x: 1.4 * M, y: 2.2 * M },
-    aisle_w: { x: 3.0 * M, y: 7.0 * M },
+    aisle_w: { x: 1.9 * M, y: 7.0 * M },
     aisle_mid: { x: 8.25 * M, y: 7.0 * M },
-    aisle_e: { x: 14.2 * M, y: 7.0 * M },
+    aisle_e: { x: 14.5 * M, y: 7.0 * M },
     it_corner: { x: IT_LANE_X * M, y: 3.6 * M },
     closet: { x: 19.5 * M, y: 12.6 * M },
     entrance: { x: 10.5 * M, y: 1.0 * M },
   };
 
-  return { widthM: W, depthM: D, floors, walls, posts, props, seats, slots, waypoints };
+  return { widthM: W, depthM: D, floors, walls, posts, props, seats, slots, waypoints, deskBlocks };
 }

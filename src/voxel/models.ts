@@ -452,22 +452,26 @@ function whiteboard(): VoxelModel {
 }
 
 /**
- * The IT wallboard: a TV on a rolling stand. Bars in the status colour (remapped per palette
- * row by the scene), a trend line, a header. Dashboard glow is colour that IT earns (D22).
+ * The IT wallboard: a big screen on a rolling stand. A band and bars in the status colour
+ * (remapped per palette row by the scene), a trend line. Dashboard glow is colour that IT earns
+ * (D22), so the band is thick enough to read as a colour from across the office.
  */
 function dashboard(): VoxelModel {
-  const b = new VoxelBuilder(20, 6, 27);
-  b.box(3, 0, 0, 14, 1, 1, P.METAL_DARK).box(3, 5, 0, 14, 1, 1, P.METAL_DARK).box(9, 0, 0, 2, 6, 1, P.METAL_DARK);
-  b.box(9, 3, 1, 2, 1, 13, P.METAL);
-  b.box(0, 2, 13, 20, 2, 14, P.MONITOR);
-  b.box(1, 2, 14, 18, 1, 12, P.DASH_BG);
-  const bars = [3, 5, 4, 7, 6];
-  bars.forEach((hgt, n) => b.box(2 + n * 3, 2, 15, 2, 1, hgt, P.DASH_A));
-  b.box(1, 2, 24, 7, 1, 1, P.DASH_B);
-  for (let x = 0; x < 5; x++) b.set(13 + x, 2, 17 + Math.floor(x * 1.2), P.DASH_B);
-  b.box(13, 2, 15, 5, 1, 1, P.DASH_A);
-  b.set(18, 3, 14, P.LED_A);
-  return b.build('dashboard', [10, 3]);
+  const b = new VoxelBuilder(26, 6, 32);
+  b.box(4, 0, 0, 18, 1, 1, P.METAL_DARK).box(4, 5, 0, 18, 1, 1, P.METAL_DARK);
+  b.box(7, 0, 0, 2, 6, 1, P.METAL_DARK).box(17, 0, 0, 2, 6, 1, P.METAL_DARK);
+  b.box(7, 3, 1, 2, 1, 14, P.METAL).box(17, 3, 1, 2, 1, 14, P.METAL);
+  b.box(0, 2, 14, 26, 2, 18, P.MONITOR);
+  b.box(6, 4, 17, 14, 1, 8, P.METAL_DARK); // the bracket on the back
+  b.box(1, 2, 15, 24, 1, 16, P.DASH_BG);
+  // Status band across the top: the one thing you can read at any zoom.
+  b.box(1, 2, 27, 24, 1, 3, P.DASH_A);
+  const bars = [4, 6, 5, 8, 7];
+  bars.forEach((hgt, n) => b.box(2 + n * 3, 2, 16, 2, 1, hgt, P.DASH_A));
+  for (let x = 0; x < 7; x++) b.set(17 + x, 2, 17 + Math.floor(x * 1.1), P.DASH_B);
+  b.box(17, 2, 16, 7, 1, 1, P.DASH_B);
+  b.set(24, 3, 14, P.LED_A);
+  return b.build('dashboard', [13, 3]);
 }
 
 function boxStack(): VoxelModel {

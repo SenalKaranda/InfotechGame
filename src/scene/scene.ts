@@ -12,7 +12,7 @@ import { puppetHeadTop, puppetParts, type Pose } from './puppet';
  */
 const M = VOX_PER_M;
 const WALK_SPEED = 1.35 * M; // voxels per second
-const AISLES_X = [2.8 * M, 8.25 * M, 14.2 * M];
+const AISLES_X = [1.9 * M, 8.25 * M, 14.5 * M];
 const CORRIDOR_Y = 7.0 * M;
 const CUT_HEIGHT = 4;
 
@@ -26,6 +26,7 @@ const SHADOW_BOX: Record<string, [number, number, number] | null> = {
   plant: [5, 5, 13],
   whiteboard: [24, 2, 26],
   sign_it: [3, 1, 24],
+  dashboard: [26, 2, 32],
   desk_fan: null,
   slot_marker: null,
 };
@@ -82,6 +83,8 @@ export interface SceneTargets {
   stress: number;
   /** Names of hired techs, in hiring order, so the 3D view and the roster agree. */
   itNames?: string[];
+  /** Employee desks installed so far (they arrive in blocks as the company grows). */
+  desks?: number;
 }
 
 const FIRST = ['Alex', 'Sam', 'Priya', 'Jordan', 'Mei', 'Tom', 'Ade', 'Lena', 'Raj', 'Chris', 'Noor', 'Dev', 'Ola', 'Kim', 'Luis', 'Hana', 'Ben', 'Zoe', 'Omar', 'Ines', 'Kai', 'Ruth', 'Theo', 'Yuki'];
@@ -179,6 +182,8 @@ export class Scene {
   private propPick = new Map<PropDef, number>();
   private slotMarkerPick = new Map<string, number>();
   private targets: SceneTargets = { employees: 12, itStaff: 0, bubbles: 0, filledSlots: new Set(), stress: 0 };
+  /** Reduced motion: nothing moves unless it is going somewhere. */
+  private calm = false;
 
   constructor(readonly layout: Layout) {
     this.wallHeights = layout.walls.map(() => WALL_H);
@@ -244,7 +249,8 @@ export class Scene {
     return c ? [c.x, c.y, puppetHeadTop(c.pose)] : null;
   }
 
-  update(dt: number, cameraForward: [number, number]): void {
+  update(dt: number, cameraForward: [number, number], calm = false): void {
+    this.calm = calm;
     this.syncPresence();
     this.syncBubbles();
     const speedMul = 1 + this.targets.stress * 0.6;
@@ -320,8 +326,12 @@ export class Scene {
     }
   }
 
-  private startWalk(c: Character, to: Waypoint, mode: Character['mode']): void {
-    c.path = route(c.x, c.y, to);
+  private startWalk(c: Character, to: Waypoint & { back?: Waypoint }, mode: Character['mode']): void {
+    // Out of a seat: step back from the desk first, then along the row behind the chairs.
+    // Into one: the same, the other way round.
+    const out = c.mode === 'seated' && c.seat?.back ? c.seat.back : null;
+    const from = out ?? c;
+    c.path = [...(out ? [out] : []), ...route(from.x, from.y, to.back ?? to), ...(to.back ? [{ x: to.x, y: to.y }] : [])];
     c.mode = mode;
     c.pose = 'walk';
   }
@@ -352,8 +362,10 @@ export class Scene {
         if (open.length) {
           const target = open[Math.floor(this.rng() * open.length)];
           c.helping = target;
+          // Stand behind their chair, a little to one side, looking over their shoulder.
           const side = target.seat!.yaw === 0 ? 1 : -1;
-          this.startWalk(c, { x: target.seat!.x + side * 11, y: target.seat!.y }, 'walking');
+          const behind = target.seat!.back ?? target.seat!;
+          this.startWalk(c, { x: target.seat!.x + side * 7, y: behind.y }, 'walking');
         }
         c.wait = 0.5 + this.rng();
       }
@@ -418,7 +430,7 @@ export class Scene {
   private rowFor(p: PropDef, time: number): number {
     const v = this.visual;
     // A cheap per-prop clock: each one changes at its own moments.
-    const tick = (period: number) => Math.floor(time / period + ((p.x * 7 + p.y * 13) % 17) / 17);
+    const tick = (period: number) => (this.calm ? 1 : Math.floor(time / period + ((p.x * 7 + p.y * 13) % 17) / 17));
     switch (p.model) {
       case 'monitor': {
         if (v.outage) return ROW.SCREEN_BSOD;
@@ -462,7 +474,7 @@ export class Scene {
       const facing = w.normal[0] * f[0] + w.normal[1] * f[1];
       const target = facing < -0.2 ? CUT_HEIGHT : WALL_H;
       const h = this.wallHeights[i];
-      const rate = 140 * dt;
+      const rate = this.calm ? WALL_H : 140 * dt;
       this.wallHeights[i] = h < target ? Math.min(target, h + rate) : Math.max(target, h - rate);
     });
   }
@@ -473,8 +485,10 @@ export class Scene {
     const flagsFor = (id: number) => (id === this.selectedId ? 2 : id === this.hoverId ? 1 : 0);
     const flags = this.targets.flags ?? new Set<string>();
     const held = this.targets.slotItems;
+    const desks = this.targets.desks ?? 16;
     const shown = (p: PropDef) =>
-      (!p.when || flags.has(p.when)) && (!p.unless || !flags.has(p.unless)) && (!p.items || !p.slot || !held || p.items.includes(held[p.slot] ?? ''));
+      (!p.when || flags.has(p.when)) && (!p.unless || !flags.has(p.unless)) && (!p.items || !p.slot || !held || p.items.includes(held[p.slot] ?? '')) &&
+      (p.fromSeat === undefined || desks > p.fromSeat) && (p.untilSeat === undefined || desks <= p.untilSeat);
     for (const f of L.floors) if (shown(f)) items.push({ model: f.model, x: f.x, y: f.y, z: f.z, yaw: f.yaw, palRow: f.palRow });
     L.walls.forEach((w, i) => {
       items.push({ model: w.model, x: w.x, y: w.y, z: 0, yaw: w.yaw, maxLayer: Math.ceil(this.wallHeights[i]) });
@@ -505,7 +519,7 @@ export class Scene {
       if ((p.slot && !filled.has(p.slot)) || !shown(p)) continue;
       const id = this.propPick.get(p)!;
       // A desk fan sweeps from side to side.
-      const yaw = p.model === 'desk_fan' ? p.yaw + Math.sin(time * 0.9 + p.x) * 0.6 : p.yaw;
+      const yaw = p.model === 'desk_fan' && !this.calm ? p.yaw + Math.sin(time * 0.9 + p.x) * 0.6 : p.yaw;
       items.push({ model: p.model, x: p.x, y: p.y, z: p.z, yaw, palRow: this.rowFor(p, time), pickId: id, flags: flagsFor(id) });
       if (p.z <= 0) this.castProp(p, shadows);
     }
@@ -521,7 +535,7 @@ export class Scene {
         {
           x: c.x, y: c.y, yaw: c.yaw, pose: c.pose, phase: c.phase, palRow: c.palRow, pickId: c.pickId, flags: flagsFor(c.pickId),
           head: c.head, longSleeves: c.longSleeves, wave: c.ticket && c.mode === 'seated' && !this.characters.some((h) => h.helping === c && h.mode === 'fixing'),
-          headset: c.role !== 'employee', tie: c.role === 'player',
+          headset: c.role !== 'employee', tie: c.role === 'player', calm: this.calm,
         },
         items,
       );
@@ -533,9 +547,9 @@ export class Scene {
           model: 'ticket_bubble',
           x: c.x,
           y: c.y,
-          z: puppetHeadTop(c.pose) + 3 + Math.sin(time * 3 + c.phase) * 1.2,
+          z: puppetHeadTop(c.pose) + 3 + (this.calm ? 0 : Math.sin(time * 3 + c.phase) * 1.2),
           // Billboard toward the camera with a little wobble, so the "!" is always readable.
-          yaw: faceYaw(-cameraForward[0], -cameraForward[1]) + Math.sin(time * 2.2 + c.phase) * 0.35,
+          yaw: faceYaw(-cameraForward[0], -cameraForward[1]) + (this.calm ? 0 : Math.sin(time * 2.2 + c.phase) * 0.35),
           palRow: urgent ? ROW.BASE : ROW.BUBBLE_AMBER,
           pickId: c.pickId,
         });

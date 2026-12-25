@@ -9,6 +9,7 @@ import { exportString, importString } from '../sim/save';
 import { calendar } from '../sim/state';
 import { optionHint } from '../sim/hints';
 import { askNames, optionAvailable } from '../sim/step';
+import { setReduceMotion } from '../world/motion';
 import { money, pct } from './format';
 import type { Ctx } from './App';
 
@@ -344,6 +345,19 @@ export function SettingsModal({ ctx, onClose }: { ctx: Ctx; onClose: () => void 
             }}
           />
           <span>Pixel outlines</span>
+        </label>
+        <label class="field check">
+          <input
+            type="checkbox"
+            checked={v.reduceMotion}
+            onChange={(e) => {
+              setReduceMotion(ctx.view, (e.target as HTMLInputElement).checked);
+              upd();
+            }}
+          />
+          <span>
+            Reduce motion <span class="muted small">· stills idle animation, blinking lights and camera glides. Follows your system setting until you change it.</span>
+          </span>
         </label>
         <label class="field">
           <span>Sound effects: {Math.round(ctx.sfx.volume * 100)}%</span>
