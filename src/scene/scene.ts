@@ -12,7 +12,7 @@ import { puppetHeadTop, puppetParts, type Pose } from './puppet';
  */
 const M = VOX_PER_M;
 const WALK_SPEED = 1.35 * M; // voxels per second
-const AISLES_X = [2.8 * M, 8.25 * M, 14.2 * M];
+const AISLES_X = [1.9 * M, 8.25 * M, 14.5 * M];
 const CORRIDOR_Y = 7.0 * M;
 const CUT_HEIGHT = 4;
 
@@ -83,6 +83,8 @@ export interface SceneTargets {
   stress: number;
   /** Names of hired techs, in hiring order, so the 3D view and the roster agree. */
   itNames?: string[];
+  /** Employee desks installed so far (they arrive in blocks as the company grows). */
+  desks?: number;
 }
 
 const FIRST = ['Alex', 'Sam', 'Priya', 'Jordan', 'Mei', 'Tom', 'Ade', 'Lena', 'Raj', 'Chris', 'Noor', 'Dev', 'Ola', 'Kim', 'Luis', 'Hana', 'Ben', 'Zoe', 'Omar', 'Ines', 'Kai', 'Ruth', 'Theo', 'Yuki'];
@@ -324,8 +326,12 @@ export class Scene {
     }
   }
 
-  private startWalk(c: Character, to: Waypoint, mode: Character['mode']): void {
-    c.path = route(c.x, c.y, to);
+  private startWalk(c: Character, to: Waypoint & { back?: Waypoint }, mode: Character['mode']): void {
+    // Out of a seat: step back from the desk first, then along the row behind the chairs.
+    // Into one: the same, the other way round.
+    const out = c.mode === 'seated' && c.seat?.back ? c.seat.back : null;
+    const from = out ?? c;
+    c.path = [...(out ? [out] : []), ...route(from.x, from.y, to.back ?? to), ...(to.back ? [{ x: to.x, y: to.y }] : [])];
     c.mode = mode;
     c.pose = 'walk';
   }
@@ -356,8 +362,10 @@ export class Scene {
         if (open.length) {
           const target = open[Math.floor(this.rng() * open.length)];
           c.helping = target;
+          // Stand behind their chair, a little to one side, looking over their shoulder.
           const side = target.seat!.yaw === 0 ? 1 : -1;
-          this.startWalk(c, { x: target.seat!.x + side * 11, y: target.seat!.y }, 'walking');
+          const behind = target.seat!.back ?? target.seat!;
+          this.startWalk(c, { x: target.seat!.x + side * 7, y: behind.y }, 'walking');
         }
         c.wait = 0.5 + this.rng();
       }
@@ -477,8 +485,10 @@ export class Scene {
     const flagsFor = (id: number) => (id === this.selectedId ? 2 : id === this.hoverId ? 1 : 0);
     const flags = this.targets.flags ?? new Set<string>();
     const held = this.targets.slotItems;
+    const desks = this.targets.desks ?? 16;
     const shown = (p: PropDef) =>
-      (!p.when || flags.has(p.when)) && (!p.unless || !flags.has(p.unless)) && (!p.items || !p.slot || !held || p.items.includes(held[p.slot] ?? ''));
+      (!p.when || flags.has(p.when)) && (!p.unless || !flags.has(p.unless)) && (!p.items || !p.slot || !held || p.items.includes(held[p.slot] ?? '')) &&
+      (p.fromSeat === undefined || desks > p.fromSeat) && (p.untilSeat === undefined || desks <= p.untilSeat);
     for (const f of L.floors) if (shown(f)) items.push({ model: f.model, x: f.x, y: f.y, z: f.z, yaw: f.yaw, palRow: f.palRow });
     L.walls.forEach((w, i) => {
       items.push({ model: w.model, x: w.x, y: w.y, z: 0, yaw: w.yaw, maxLayer: Math.ceil(this.wallHeights[i]) });

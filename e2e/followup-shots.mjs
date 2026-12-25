@@ -94,13 +94,23 @@ for (const [w, h] of [[1440, 860], [1280, 720]]) {
 }
 
 // R13: the same camera at four company sizes.
-for (const n of [16, 30, 60, 120]) {
+for (const n of [16, 30, 60]) {
   const name = `r13-office-${String(n).padStart(3, '0')}`;
   if (!want(name) && !want('r13-office')) continue;
   const page = await open();
   await setup(page, { headcount: n, techs: Math.min(6, 1 + Math.floor(n / 20)), rack: 'proper_rack', rack2: n > 80 ? 'proper_rack' : undefined, backlog: Math.round(n / 3), secAct: n >= 30 });
   await settle(page, 9000);
   await shot(page, name);
+  await page.close();
+}
+
+// R13: the worst queue the office can show (bubbles are a compressed sample of the backlog).
+if (want('r13-queue')) {
+  const page = await open();
+  await setup(page, { headcount: 60, techs: 4, rack: 'proper_rack', backlog: 200, secAct: true });
+  await page.evaluate(() => window.__game.command({ type: 'setSpeed', speed: 0 }));
+  await page.waitForTimeout(5000); // let the hiring toasts clear
+  await shot(page, 'r13-queue');
   await page.close();
 }
 
