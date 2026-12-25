@@ -18,23 +18,27 @@ No game engine and no physics. The runtime has one dependency, `preact`.
 
 ```
 src/
-  main.ts              boot: canvas, renderer, sim loop, UI mount
-  core/                rng, math, event bus, fixed-step clock
-  sim/                 PURE: no DOM, no WebGL. State, systems, offline, save
-    state.ts           GameState types + factory
-    step.ts            fixed-step orchestrator (system order)
-    systems/*.ts       growth, tickets, staff, budget, projects, events, qbr, kpi
-    offline.ts         coarse-step catch-up at reduced efficiency
-    save.ts            versioned serialize/deserialize + migrations
-  content/             DATA: companies, rooms, slot items, projects, events, chat lines
+  main.tsx             boot: canvas, renderer, frame loop, tab-visibility catch-up, UI mount
+  sim/                 PURE: no DOM, no WebGL
+    state.ts           GameState types + factory, seeded RNG, chat line picker
+    step.ts            fixed-step tick + commands (one file; systems run in order inside it)
+    rates.ts           computeRates: every derived number the UI and advisor show
+    offline.ts         coarse-step catch-up at reduced efficiency, capped
+    save.ts            versioned serialize/deserialize, migrations, load validation
+    advisor.ts         the advice bar (bottleneck ranking)
+    goals.ts           the goals checklist
+    hints.ts           card option hints generated from effects (R15)
+  content/             DATA: company + tier numbers, slot items, projects, cards, requests, chat
+  game/                runtime: controller (clock, commands, autosave, backups, holds), storage
   voxel/               model DSL, palette, slicer/baker -> atlas
-  render/              WebGL2: gl utils, atlas texture, stack renderer, camera, picking, blit
-  scene/               maps sim state -> render instances; puppets, ticket bubbles, walls
-  ui/                  Preact components
+  render/              WebGL2: gl utils, shaders, stack renderer, camera
+  scene/               maps sim state -> render instances; layout, puppets
+  world/               the 3D view: camera input, picking, scene + renderer glue
+  ui/                  Preact components (App, panels, modals)
   audio/               sfx synth
 tests/                 vitest specs
-e2e/                   playwright smoke + screenshot
-scripts/               balance bot (M4), tools
+e2e/                   playwright smoke + routing
+scripts/               balance harness (npm run balance), screenshot script
 ```
 
 **Hard rule:** `sim/` and `content/` never import from `render/`, `scene/`, `ui/` or
@@ -126,9 +130,10 @@ layers get instanced.
 - **Caveat:** CI and dev containers only have software GL (SwiftShader), so real GPU
   numbers have to come from the director's machine. A built-in perf overlay (`F3`)
   reports fps, instance count and frame time.
-- **Static/dynamic split:** static props live in a persistent instance buffer that is
-  rebuilt only when slots change or the camera's cutaway set changes. People, bubbles
-  and LEDs live in a small per-frame buffer.
+- **Static/dynamic split (planned, not built):** today the whole instance buffer is
+  rebuilt and uploaded every frame (about 5k slices at default zoom; fine so far). If
+  real-GPU numbers demand it, static props move to a buffer rebuilt only when slots or
+  the cutaway set change.
 
 ## 4. Simulation
 
@@ -141,11 +146,14 @@ layers get instanced.
 - **System order per tick:**
   `growth → demand → capacity → queues → infra → security → projects → staff → economy → events → kpi`
 - **Offline catch-up:** the same `step()` runs at a coarse DT (0.5 day) with the
-  `offlineEfficiency` multiplier, capped at 12 h. Rate-based, clamped formulas keep it
-  stable at coarse steps. Events auto-resolve and append to the digest.
+  `offlineEfficiency` multiplier (20%). Capped at 12 real hours and 30 game days, so a
+  night away is about a month of game time. At most 3 cards are decided by default
+  while away; nobody quits while you're away; headcount can't fall more than 10%. A
+  hidden browser tab catches up the same way when it becomes visible again. Events
+  auto-resolve and append to the "While you were out" digest.
 - **Commands:** UI → sim goes only through typed commands (`hire`, `buyItem`,
-  `startProject`, `chooseCardOption`, `personalFix`, `setSpeed` …) applied at tick
-  boundaries. This keeps the sim testable and makes replays/bots possible.
+  `startProject`, `startRequest`, `chooseCard`, `chooseQbr`, `personalFix`, `setSpeed` …)
+  applied at tick boundaries. This keeps the sim testable and makes replays/bots possible.
 - **Numbers:** a finite game. Values stay below ~1e12, so plain JS numbers suffice.
   Formatting: `$1.2M`, `$3.4B`.
 
@@ -159,10 +167,17 @@ so content mistakes fail tests rather than show up in play.
 ## 6. Save system
 
 - `localStorage["infotech.save"]` holds `{ v: <schemaVersion>, savedAt, state }`.
-- Autosave every 15 s plus on `visibilitychange`/`pagehide`.
-- **Migrations:** an ordered list of `(fromVersion) => state` functions. Tests load
-  fixture saves from each past version.
-- Export/import as a base64 string (Settings) for backups and bug reports.
+- Autosave every 15 s plus when the tab is hidden (`visibilitychange`) or closed
+  (`beforeunload`).
+- **Migrations:** an ordered list of `(fromVersion) => state` functions.
+- **Validation (R2, R18):** a save must look like an Infotech save, fields missing from
+  older saves are filled from a new game, every field must have the right shape, and the
+  result must survive one dry-run tick. A save that fails is kept under
+  `infotech.save.corrupt`; the game falls back to the last good save
+  (`infotech.save.bak`, written on every good load and before every import), or starts
+  fresh, and says which.
+- Export/import as a base64 string (Settings) for backups and bug reports. A rejected
+  import changes nothing.
 - `mode` is part of the state from v1 (D27).
 
 ## 7. Testing & tooling
@@ -173,15 +188,20 @@ so content mistakes fail tests rather than show up in play.
 - **E2E (Playwright):** boot, no console errors, canvas renders non-blank, rotate,
   click-select, a hire changes UI. Screenshots are saved for visual review (not pixel
   asserted; software GL differs from GPUs).
-- **Balance bot (M4):** headless sim with a heuristic policy. It reports time-to-
-  milestone per tier and must keep the total within the 8–15 h band (D15). Runs in CI.
-- **Dev overlay (`F3`):** fps, instances, sim tick time, live state inspector.
-  `?debug` URL flag enables cheats (money, skip time).
+- **Balance harness (`npm run balance`, O2):** the headless sim played by player
+  profiles (good, average/advisor-follower, careless, absent; with and without security
+  or requests) over 20 seeds, or `SEEDS=80`. Paired comparisons count misses. Six bands
+  are asserted, so a balance regression fails. Tier 1 only for now; the 8–15 h band
+  (D15) needs the later tiers. Not in CI (there is no CI yet).
+- **Dev overlay (`F3`):** fps, CPU frame time, objects, slices, draw calls, render
+  target, bake time. *Planned:* a live state inspector and a `?debug` cheat flag.
 
 ## 8. Deployment
 
-- **M2+:** GitHub Actions builds and deploys to GitHub Pages on pushes to the main
-  branch (once the director creates it).
+- **Now:** the production build (`npm run build`, relative paths) is shared as a
+  private Claude artifact for playtests.
+- **Planned:** GitHub Actions builds and deploys to GitHub Pages on pushes to the main
+  branch (once the director creates it). Not set up.
 - **Release (M10):** itch.io HTML5 build. Optional Tauri desktop wrapper for Steam if
   warranted (D23).
 
@@ -193,4 +213,4 @@ so content mistakes fail tests rather than show up in play.
 | Rotation shimmer in chunky mode bothers players | Pixel-size slider; snapped translation; possibly a "snap rotation" option |
 | Puppet animation limits (no pitch/roll) look stiff | Lean into a toy-like bob; exaggerate with squash via sub-slice scale |
 | Aggregate sim feels disconnected from visuals | Bubble sampling proportional to backlog; visible paper piles; outage set-pieces |
-| Coarse offline steps diverge from online | Test: offline(12 h) ≈ online(12 h × eff) within tolerance |
+| Coarse offline steps diverge from online | Capped hard (30 days, 3 cards, no quits, ≤10% headcount loss); tests check 12 h away at three points in a run stays inside those caps |

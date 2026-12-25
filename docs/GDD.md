@@ -90,8 +90,8 @@ and 3×.
   raises enablement for good (growth, and half as much revenue per head) and adds apps.
   One runs at a time, in its own lane (25% of team time). Ignored ones lapse into shadow
   IT. Enterprise deals need security controls first.
-- Each new hire generates **onboarding tickets** (laptop, accounts, access): 3 per hire
-  *(tune)*, which automation reduces.
+- Each new hire generates **onboarding tickets** (laptop, accounts, access): 5 per hire
+  *(tune)*, which the laptop image cuts by 40%.
 
 ### 5.2 Tickets (aggregate queue, D9)
 
@@ -247,10 +247,10 @@ adds to the **Automation Level (0–100%)**.
 
 | # | Project | Tier | Effect (indicative) |
 |---|---------|------|---------------------|
-| 1 | Knowledge Base & runbooks | 1 | −15% how-to inflow, −20% MTTR |
+| 1 | Knowledge Base & runbooks | 1 | How-to tickets −30%, outages 20% shorter, tech debt −0.05 |
 | 2 | Self-Service Password Reset | 1 | −80% password tickets |
 | 3 | Scripting toolkit | 1 | +20% throughput all teams, tech debt +small |
-| 4 | Standard laptop image | 1 | −40% onboarding/hardware effort |
+| 4 | Standard laptop image | 1 | Onboarding tickets −40%, hardware tickets −25% |
 | 4a | MFA for everyone | 1 | Account takeovers −90%; password tickets +10%; CSAT −2 for a while |
 | 4b | Tested backups (3-2-1) | 1 | Ransomware becomes a one-day restore |
 | 4c | Patch management | 1 | Upkeep −30%; exploits −85% |
@@ -319,12 +319,17 @@ visual only, and they host ticket bubbles.
 - Each crisis is a **card**: title, satirical body, 2–4 options. Each option has
   requirements (e.g. "Restore from backups" needs tested backups), effects, an Integrity
   delta, and success/fail text rolled against relevant stats.
-- **Present:** the card appears, time keeps running, and it auto-resolves after ~45 s
-  *(tune)* with the **default option**.
+- **Present:** the card appears, time keeps running, and it auto-resolves after ~45 real
+  seconds *(tune)* with the **default option**, at any game speed. Its clock stops while
+  a board review is waiting and while Settings or another full-screen window is open.
+- **What each option costs** is generated from its effects (R15): money, tickets
+  (including an outage's ticket storm, worked out for your company), CSAT, board,
+  integrity, growth, tech debt, apps, burnout, and both outcomes of a gamble with their
+  odds. A short note adds what the numbers can't say.
 - **Away/offline:** the default option resolves immediately, and the outcome depends on
   preparedness. A digest of what happened arrives as a passive-aggressive email thread
   in the **"While you were out"** report.
-- Cards have trigger conditions, weights, cooldowns and a no-repeat memory.
+- Cards have trigger conditions, weights and cooldowns.
 
 Sample cards:
 
@@ -347,7 +352,7 @@ attention.
 From the security act (D43), the board also checks **the insurer's list**: the controls
 your cyber insurer's renewal questionnaire asks for (MFA and tested backups, then patch
 management, then single sign-on). It's scored like any target, but only after at least
-45 days' notice. It gets longer each year you meet it and repeats when you miss it. The
+45 days' notice. It gets longer each time you meet it and repeats when you miss it. The
 Security panel shows what's ticked and how many days are left.
 
 ## 10. Career stats & endings (D28)
@@ -392,8 +397,12 @@ The save format carries `mode` from day 1.
 
 ## 12. Offline progress (D17)
 
-- The sim runs at **20% efficiency** *(tune, 10–25%)* for up to **12 real hours** away.
-- Crises resolve with their default option.
+- The sim runs at **20% efficiency** *(tune, 10–25%)* for up to **12 real hours** away,
+  and never more than **30 game days** (about a month).
+- Crises resolve with their default option, at most **3** while you're away.
+- Nobody quits while you're away, and headcount can't fall more than 10%: offline is a
+  small bonus, never a disaster you weren't there for.
+- A browser tab left in the background catches up the same way when you come back.
 - On return: **"While you were out"**, a satirical email digest of what happened.
 - Hardcore: none (D16).
 
@@ -453,6 +462,7 @@ and a sad printer grind. Music (muzak / elevator jazz satire) comes later.
 - **Volume estimate for v1:** ~60 crisis cards, ~200 chat lines, ~80 QBR board
   comments, ~150 tooltip/flavor lines, and 5 ending sequences (with variants).
 - **No-repeat memory** for all flavor pools. Jokes that repeat stop being jokes.
+  *Built so far:* a pool never gives the same line twice in a row.
 
 ## 17. Authenticity anchors & sources
 

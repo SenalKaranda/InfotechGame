@@ -35,7 +35,8 @@ with "While you were out", and the CEO-chat tutorial.
 **Verified here:** 25 unit tests; an e2e smoke test (18 checks: fresh start, GPU-picking
 a slot in the 3D view, buying, hiring, the clock, pause, a crisis card, a QBR, settings,
 save and reload, booting with storage blocked, no console errors) passes against both the dev server and the
-production build; production bundle is 46 KB gzipped JS.
+production build; production bundle is 46 KB gzipped JS *(session 1; ~75 KB after the
+visual pass, session 4)*.
 
 **Not verified:** real-GPU performance. The only browser here is software-rendered
 (SwiftShader): 41–46 fps at 3× and ~10 fps at 1× zoomed in, which says little about a
@@ -216,6 +217,73 @@ that rarely pays.
 payoff (fewer breaches, Globex, SOC 2, a funded board) gets time to land. Shortening the
 notice period or starting the act earlier would make the number move, but it would be an
 ambush, and the act is tied to the company becoming a target at ~30 people.
+
+## Session 4: outside review, visual pass, fixes
+
+Two outside passes, then one approval run by the director (everything below was approved
+in it). A visual pass on its own branch rebuilt the lighting, art and UI (D44). An outside
+code review found bugs, stale docs and one problem with how balance was measured.
+
+**Fixed, each with a test:**
+
+- **Offline (R1):** 12 h away gave 1,440 game days (the efficiency was applied as a
+  speed-up). Now capped at 30 days and 3 default decisions; nobody quits while away;
+  headcount can't fall more than 10%. A hidden tab now catches up (R4a).
+- **Saves (R2, R18):** a malformed import replaced the game and broke it. Saves are now
+  validated, filled from a new game where fields are missing, dry-run, and backed up; a
+  bad save falls back to the last good one and says so.
+- **Timers (R5):** at 3× a card gave 15 real seconds, and the clock ran while Settings
+  was open. Cards and reviews now give the same real seconds at any speed; Settings, the
+  away report and other full-screen windows stop the clock; a card's clock stops while a
+  board review is waiting, and the review shows its own countdown.
+- **Smaller ones:** a second outage no longer shortens the first (R8); headcount wobble
+  no longer adds apps (R9); Escape clears the 3D selection (R10); the frame loop survives
+  an error; Globex copy says MFA only (R11); the board's list no longer says "next year"
+  (R16).
+- **Card hints (R15):** hand-written hints hid real costs (the "short outage" was also 18
+  tickets; ignoring gift-card fraud could cost $2,000 and board −4). Hints are now
+  generated from the effects.
+- **The build ends at Series A (O3a):** stopgap for Q6. Growth stops at 60 employees, and
+  the Series A screen offers a new run or to keep playing (nothing collapses).
+
+**Balance, measured again (O2).** The review found the probe's bots never answered the
+eight ordinary cards, so they always took the default (approve the Friday deploy, grant
+admin rights). That one habit inflated outages and incidents. The new harness plays
+profiles that answer cards like that player would, counts misses in paired comparisons,
+and asserts bands.
+
+80 seeds, current code:
+
+| Profile | Series A (median) | Missed | Board at end | Outage days | Incidents |
+|---|---|---|---|---|---|
+| Good player | 17.4 min | 0/80 | 100 | 2.6 | 5.2 |
+| Good, skips security | 17.7 min | 0/80 | 90 | 6.1 | 9.3 |
+| Good, skips requests | 20.8 min | 0/80 | 95 | 2.7 | 5.4 |
+| Average (follows the advice bar) | 17.0 min | 0/80 | 99 | 2.2 | 5.0 |
+| Average, skips security | 17.5 min | 0/80 | 81 | 7.4 | 10.7 |
+| Careless (never reads a card) | 27.5 min | 26/80 | 43 | 13.6 | 4.9 |
+| Good for 10 min, then absent | never | 80/80 | 21 | 12.1 | 8.1 |
+
+Paired, same seeds: security is faster for a good player in 55/80 seeds (slower in 23),
+for an average player in 54/80 (23). Requests are faster in 79/80. Good beats careless
+in 80/80.
+
+**What that corrects.** Sessions 3b and 3c reported a "small time tax" for security
+with the scripted bot. That was the bot's card habit, not the game: run on the session
+3c code (3b1519f), the new harness gives 54/80 faster too. Run on the code from before
+breach fallout (e5b8c66), it gives 37 faster vs 31 slower for a good player and 28 vs 47
+for an average one. So D42 is what made security pay; D43 changed the board number, not
+the time.
+
+**Still true, and worth saying plainly:**
+
+- The time payoff is small: a median of 0.3–0.5 min on a ~17-minute run. Security mostly
+  pays in outages (less than half), incidents (about half) and the board, not the clock.
+- Absent players never reach Series A. An idle-leaning game where walking away for good
+  stalls the company is a design question for the director (D15 says weak offline on
+  purpose; this is about being away *while the tab is open*).
+- Careless play misses Series A in a third of seeds. That may be right for Standard mode,
+  or too harsh; it needs a playtest, not a bot.
 
 ## Biggest risks (ranked)
 
