@@ -345,6 +345,31 @@ await page.evaluate(() => { window.__view.scene.selectedId = 5; });
 await page.keyboard.press('Escape');
 const sel = await page.evaluate(() => window.__view.scene.selectedId);
 check('Escape clears the 3D selection (R19)', sel === 0, `selectedId ${sel}`);
+// O3a: Series A waits for a pending board review, then ends the build; a new run backs up the old one.
+await page.evaluate(() => {
+  const s = window.__game.state;
+  s.card = null;
+  s.company.headcount = 59.99;
+  s.company.peakHeadcount = 59.99;
+  s.day = s.qbr.next - 0.02;
+  window.__game.command({ type: 'setSpeed', speed: 3 });
+});
+await page.waitForFunction(() => window.__game.state.flags.seriesA && !!window.__game.state.qbr.pending, null, { timeout: 15000 }).catch(() => {});
+await page.waitForTimeout(400);
+const stacked = (await page.locator('[aria-label="Series A"]').count()) > 0;
+await page.evaluate(() => window.__game.command({ type: 'chooseQbr', choice: 'honest' }));
+await page.waitForSelector('[aria-label="Series A"]', { timeout: 5000 }).catch(() => {});
+const primary = (await page.locator('[aria-label="Series A"] .btn.primary').textContent().catch(() => '')) ?? '';
+check('Series A waits for the board review, then shows with "Keep playing" as the safe default (O3a)', !stacked && /Keep playing/.test(primary), `stacked ${stacked}, primary "${primary}"`);
+const oldDay = await page.evaluate(() => window.__game.state.day);
+await page.getByRole('button', { name: 'Start a new run' }).click();
+await page.waitForSelector('.welcome', { timeout: 5000 }).catch(() => {});
+const fresh = await page.evaluate(() => {
+  const bak = localStorage.getItem('infotech.save.bak');
+  return { day: window.__game.state.day, seriesA: !!window.__game.state.flags.seriesA, bakDay: bak ? JSON.parse(bak).state.day : null };
+});
+check('"Start a new run" starts fresh and keeps the old run as the backup', fresh.day === 0 && !fresh.seriesA && (await page.locator('.welcome').count()) === 1 && Math.abs((fresh.bakDay ?? 0) - oldDay) < 1, JSON.stringify({ ...fresh, oldDay }));
+await page.click('.welcome .btn.primary');
 await page.evaluate(() => window.__game.command({ type: 'setSpeed', speed: 0 }));
 
 // Sandboxed frames and some private modes throw on localStorage access: the game must still boot and run.

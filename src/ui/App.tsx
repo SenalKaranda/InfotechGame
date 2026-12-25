@@ -280,7 +280,8 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
 
   const s = game.state;
   const welcomed = !!s.flags.welcomed;
-  const showMilestone = s.flags.seriesA && !s.flags.milestoneSeen;
+  // After any pending board review, so the two never stack.
+  const showMilestone = s.flags.seriesA && !s.flags.milestoneSeen && !s.qbr.pending;
   // Full-screen screens stop the clock while they're open (R5).
   game.hold('settings', settings);
   game.hold('offline', welcomed && !!offline);

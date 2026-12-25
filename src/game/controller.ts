@@ -80,6 +80,10 @@ export class Game {
   }
 
   reset(mode: Mode = 'standard'): void {
+    // The run being replaced becomes the backup (the save a damaged load falls back to).
+    this.save();
+    const prev = this.storage?.getItem(SAVE_KEY);
+    if (prev) this.storage?.setItem(BAK, prev);
     this.state = newGame(undefined, mode);
     this.rates = computeRates(this.state);
     this.offlineReport = null;

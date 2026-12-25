@@ -287,17 +287,17 @@ export function MilestoneModal({ ctx, onClose }: { ctx: Ctx; onClose: () => void
           This is as far as this build goes. The company stops growing here: the next office and the rest of tier 1 aren't built yet. Keep playing to tidy up (nothing will collapse), or start a new run and try to beat {minutes.toFixed(0)} minutes.
         </p>
         <div class="row">
+          <button class="btn primary" onClick={onClose}>
+            Keep playing here
+          </button>
           <button
-            class="btn primary"
+            class="btn"
             onClick={() => {
               ctx.game.reset(s.mode);
               ctx.refresh();
             }}
           >
             Start a new run
-          </button>
-          <button class="btn" onClick={onClose}>
-            Keep playing here
           </button>
         </div>
       </div>
