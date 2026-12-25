@@ -1,7 +1,7 @@
 import type { DrawItem, ShadowItem } from '../render/stackRenderer';
 import { CHARACTER_ROWS, IT_ROWS, ROW } from '../voxel/palette';
 import { VOX_PER_M } from '../voxel/model';
-import { modelDims, WALL_H, WALL_T } from '../voxel/models';
+import { HEAD_MODELS, IT_HEADS, modelDims, WALL_H, WALL_T } from '../voxel/models';
 import { ANNEX_ZONE, IT_LANE_X, IT_ZONE, SLAB_RIM, type Layout, type PropDef, type SeatDef, type Waypoint } from './layout';
 import { puppetHeadTop, puppetParts, type Pose } from './puppet';
 
@@ -50,6 +50,8 @@ interface Character {
   name: string;
   role: Role;
   palRow: number;
+  head: string;
+  longSleeves: boolean;
   seat: SeatDef | null;
   x: number;
   y: number;
@@ -72,6 +74,8 @@ export interface SceneTargets {
   itStaff: number;
   bubbles: number;
   filledSlots: Set<string>;
+  /** What each slot holds (item id), so a folding table doesn't look like a desk. Read-only view of the sim. */
+  slotItems?: Record<string, string | null>;
   /** Unlocked areas (e.g. 'annex'): conditional floors, props and slot markers. */
   flags?: Set<string>;
   /** 0..1 how frantic things are; makes people move faster. */
@@ -155,6 +159,8 @@ export interface SceneVisuals {
   plantsDead: boolean;
   /** Paper pile on your desk, sized by the backlog. */
   paperModel: string | null;
+  /** Palette row of the IT wallboard: how the service level is doing. */
+  dashRow: number;
 }
 
 export class Scene {
@@ -162,7 +168,9 @@ export class Scene {
   readonly bounds: [number, number, number, number];
   hoverId = 0;
   selectedId = 0;
-  visual: SceneVisuals = { outage: false, ledRow: ROW.LED_OK, plantsDead: false, paperModel: null };
+  visual: SceneVisuals = { outage: false, ledRow: ROW.LED_OK, plantsDead: false, paperModel: null, dashRow: ROW.BASE };
+  /** Who works at each seat (index into layout.seats), for screens that go dark when nobody does. */
+  private seatOwner = new Map<number, Character>();
   readonly pickInfo = new Map<number, PickInfo>();
   private characters: Character[] = [];
   private wallHeights: number[];
@@ -197,12 +205,16 @@ export class Scene {
     const pickId = this.nextPick++;
     const nm = name ?? `${FIRST[(n * 7 + 3) % FIRST.length]} ${LAST[(n * 5 + 1) % LAST.length]}.`;
     this.pickInfo.set(pickId, { kind: 'person', name: nm, role, ref: id });
+    // A headset has to fit over the hair, so IT picks from the flatter styles.
+    const heads = role === 'employee' ? HEAD_MODELS.length : IT_HEADS;
+    const head = role === 'player' ? 'head_short' : HEAD_MODELS[(n * 7 + (role === 'it' ? 2 : 0)) % heads];
     this.characters.push({
-      id, name: nm, role, palRow, seat,
+      id, name: nm, role, palRow, head, longSleeves: role === 'player' || n % 3 === 1, seat,
       x: seat.x, y: seat.y, yaw: seat.yaw, phase: this.rng() * 10,
       pose: 'type', path: [], wait: 2 + this.rng() * 20, mode: 'seated',
       ticket: false, helping: null, pickId, present: role === 'player',
     });
+    this.seatOwner.set(this.layout.seats.indexOf(seat), this.characters[this.characters.length - 1]);
   }
 
   setTargets(t: SceneTargets): void {
@@ -354,7 +366,7 @@ export class Scene {
       return;
     }
     if (c.mode === 'fixing') {
-      c.pose = 'stand';
+      c.pose = 'help';
       if (c.helping) c.yaw = faceYaw(c.helping.x - c.x, c.helping.y - c.y);
       if (c.wait <= 0) {
         if (c.helping) c.helping.ticket = false;
@@ -403,15 +415,26 @@ export class Scene {
     }
   }
 
-  private rowFor(p: PropDef): number {
+  private rowFor(p: PropDef, time: number): number {
     const v = this.visual;
+    // A cheap per-prop clock: each one changes at its own moments.
+    const tick = (period: number) => Math.floor(time / period + ((p.x * 7 + p.y * 13) % 17) / 17);
     switch (p.model) {
-      case 'monitor':
-        return v.outage ? ROW.SCREEN_BSOD : p.palRow;
+      case 'monitor': {
+        if (v.outage) return ROW.SCREEN_BSOD;
+        const owner = p.seat === undefined ? undefined : this.seatOwner.get(p.seat);
+        if (!owner?.present) return ROW.SCREEN_OFF;
+        // Someone is typing here: the lines of text change now and then.
+        return owner.mode === 'seated' && !owner.ticket && tick(0.7) % 3 === 0 ? ROW.SCREEN_ALT : p.palRow;
+      }
       case 'rack':
+      case 'rack_half':
       case 'server_tower':
       case 'tower_pc':
-        return v.ledRow;
+        // Activity lights: the B lights blink off for a beat. ledRow + 3 is the same state, dimmed.
+        return p.model !== 'tower_pc' && tick(0.35) % 4 === 0 ? v.ledRow + 3 : v.ledRow;
+      case 'dashboard':
+        return v.dashRow;
       case 'plant':
         return v.plantsDead ? ROW.PLANT_DEAD : p.palRow;
       default:
@@ -449,7 +472,9 @@ export class Scene {
     const L = this.layout;
     const flagsFor = (id: number) => (id === this.selectedId ? 2 : id === this.hoverId ? 1 : 0);
     const flags = this.targets.flags ?? new Set<string>();
-    const shown = (p: PropDef) => (!p.when || flags.has(p.when)) && (!p.unless || !flags.has(p.unless));
+    const held = this.targets.slotItems;
+    const shown = (p: PropDef) =>
+      (!p.when || flags.has(p.when)) && (!p.unless || !flags.has(p.unless)) && (!p.items || !p.slot || !held || p.items.includes(held[p.slot] ?? ''));
     for (const f of L.floors) if (shown(f)) items.push({ model: f.model, x: f.x, y: f.y, z: f.z, yaw: f.yaw, palRow: f.palRow });
     L.walls.forEach((w, i) => {
       items.push({ model: w.model, x: w.x, y: w.y, z: 0, yaw: w.yaw, maxLayer: Math.ceil(this.wallHeights[i]) });
@@ -479,7 +504,9 @@ export class Scene {
     for (const p of L.props) {
       if ((p.slot && !filled.has(p.slot)) || !shown(p)) continue;
       const id = this.propPick.get(p)!;
-      items.push({ model: p.model, x: p.x, y: p.y, z: p.z, yaw: p.yaw, palRow: this.rowFor(p), pickId: id, flags: flagsFor(id) });
+      // A desk fan sweeps from side to side.
+      const yaw = p.model === 'desk_fan' ? p.yaw + Math.sin(time * 0.9 + p.x) * 0.6 : p.yaw;
+      items.push({ model: p.model, x: p.x, y: p.y, z: p.z, yaw, palRow: this.rowFor(p, time), pickId: id, flags: flagsFor(id) });
       if (p.z <= 0) this.castProp(p, shadows);
     }
     if (this.visual.paperModel) items.push({ model: this.visual.paperModel, x: 20.2 * M, y: 2.1 * M, z: 12, yaw: 0.25, palRow: ROW.BASE });
@@ -491,7 +518,11 @@ export class Scene {
     for (const c of this.characters) {
       if (!c.present) continue;
       puppetParts(
-        { x: c.x, y: c.y, yaw: c.yaw, pose: c.pose, phase: c.phase, palRow: c.palRow, pickId: c.pickId, flags: flagsFor(c.pickId), headset: c.role !== 'employee', tie: c.role === 'player' },
+        {
+          x: c.x, y: c.y, yaw: c.yaw, pose: c.pose, phase: c.phase, palRow: c.palRow, pickId: c.pickId, flags: flagsFor(c.pickId),
+          head: c.head, longSleeves: c.longSleeves, wave: c.ticket && c.mode === 'seated' && !this.characters.some((h) => h.helping === c && h.mode === 'fixing'),
+          headset: c.role !== 'employee', tie: c.role === 'player',
+        },
         items,
       );
       const seated = c.pose === 'sit' || c.pose === 'type';

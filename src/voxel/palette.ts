@@ -8,9 +8,9 @@
 
 const entries: [name: string, hex: string][] = [
   // ── structure ──
-  ['CARPET', '#5b6470'],
-  ['CARPET_B', '#535b66'],
-  ['CARPET_FLECK', '#6d7682'],
+  ['CARPET', '#646d79'],
+  ['CARPET_B', '#5b6470'],
+  ['CARPET_FLECK', '#747e8a'],
   ['SLOT_FILL', '#6a7684'],
   // The IT department's own floor: teal-grey, so the zone reads at a glance.
   ['FLOOR_IT', '#3f6669'],
@@ -19,6 +19,10 @@ const entries: [name: string, hex: string][] = [
   // IT identity colour (shirts, headsets, sign). Nothing else in the office is this cyan.
   ['IT_CYAN', '#27a9b8'],
   ['IT_CYAN_DARK', '#1c7f8b'],
+  // Floor paint in the IT area: the zone's edge stripe and the big "IT" by its entrance.
+  ['IT_PAINT', '#63c6d1'],
+  // The IT partition's lower panel.
+  ['IT_PANEL', '#4b5c64'],
   ['HEADSET', '#2a2d33'],
   ['SLOT_HATCH', '#7b8796'],
   // The concrete slab the office stands on.
@@ -30,7 +34,15 @@ const entries: [name: string, hex: string][] = [
   ['LINO_B', '#b9b19b'],
   ['RAISED', '#9aa0a6'],
   ['RAISED_SEAM', '#7d838a'],
-  ['WALL', '#d9d1bd'],
+  ['WALL', '#dbd3bf'],
+  ['WALL_LOW', '#cbc2ab'],
+  ['BLIND', '#ece7d8'],
+  ['CORK', '#b48a5c'],
+  ['POSTER_BG', '#3d4a63'],
+  ['POSTER_A', '#d9d3c1'],
+  ['POSTER_B', '#c47e52'],
+  ['MAT', '#3d4046'],
+  ['MAT_B', '#565a62'],
   ['WALL_TRIM', '#b3a98f'],
   ['SKIRTING', '#6e675a'],
   ['DOOR_FRAME', '#b8ae98'],
@@ -38,18 +50,39 @@ const entries: [name: string, hex: string][] = [
   ['GLASS_HI', '#c7dde8'],
   ['WINDOW_FRAME', '#e6e2d6'],
   // ── furniture ──
-  ['DESK_TOP', '#c9ba9b'],
+  ['DESK_TOP', '#cdbe9f'],
+  ['DESK_TOP_B', '#c2b393'],
+  ['TABLE_PLASTIC', '#d6d4cc'],
+  ['TABLE_PLASTIC_B', '#bdbbb3'],
+  ['WOOD', '#8f6f4e'],
+  ['WOOD_DARK', '#6d5139'],
+  ['SOFA', '#7b6e68'],
+  ['SOFA_B', '#92847b'],
+  ['SOFA_DARK', '#5f5550'],
+  ['RUG', '#74655a'],
+  ['RUG_B', '#93816f'],
+  ['BINDER_A', '#7d4c45'],
+  ['BINDER_B', '#44607f'],
+  ['BINDER_C', '#566f50'],
+  ['CHROME', '#b9bec4'],
   ['DESK_EDGE', '#9e9078'],
   ['DESK_LEG', '#5a5a5e'],
   ['CUBICLE', '#8d9196'],
+  ['CUBICLE_B', '#868a90'],
   ['CUBICLE_FRAME', '#b5b5b0'],
   ['CHAIR', '#30333a'],
+  ['CHAIR_PAD', '#4a4f5a'],
   ['CHAIR_BASE', '#1f2023'],
   ['PUTTY', '#d6cfb8'],
   ['PUTTY_DARK', '#b0a890'],
   ['MONITOR', '#27292c'],
   ['SCREEN', '#3b6fa6'],
-  ['SCREEN_HI', '#86b9e3'],
+  ['SCREEN_HI', '#9cc8ee'],
+  ['SCREEN_T2', '#5b90c4'],
+  // The IT wallboard: background, bars (status colour, remapped per row), trend line.
+  ['DASH_BG', '#15222e'],
+  ['DASH_A', '#49e36b'],
+  ['DASH_B', '#86b9e3'],
   ['SCREEN_OFF', '#1a1c1e'],
   ['KEYBOARD', '#cfc8b2'],
   ['METAL', '#8c9198'],
@@ -60,6 +93,7 @@ const entries: [name: string, hex: string][] = [
   ['LED_B', '#49e36b'],
   ['PLANT', '#4f8a3a'],
   ['PLANT_B', '#3d7130'],
+  ['PLANT_HI', '#6aa94c'],
   ['POT', '#9b5b3c'],
   ['SOIL', '#4a3526'],
   ['PAPER', '#f0ece0'],
@@ -85,6 +119,8 @@ const entries: [name: string, hex: string][] = [
   ['BUBBLE', '#fbfaf4'],
   ['ALERT', '#e2453a'],
   ['ALERT_AMBER', '#f2a93b'],
+  ['ALERT_DARK', '#a52c25'],
+  ['BUBBLE_MARK', '#fffdf4'],
   // ── characters (remapped per person) ──
   ['SKIN', '#e0b48f'],
   ['SKIN_SHADE', '#c69873'],
@@ -103,7 +139,7 @@ entries.forEach(([name], i) => (P[name] = i + 1));
 export const PALETTE_SIZE = 256;
 
 /** Colours that glow: unaffected by ambient light (night mode, outages). */
-const EMISSIVE = new Set(['SCREEN', 'SCREEN_HI', 'LED_A', 'LED_B', 'ALERT', 'ALERT_AMBER']);
+const EMISSIVE = new Set(['SCREEN', 'SCREEN_HI', 'SCREEN_T2', 'DASH_BG', 'DASH_A', 'DASH_B', 'LED_A', 'LED_B', 'ALERT', 'ALERT_AMBER', 'ALERT_DARK', 'BUBBLE_MARK']);
 
 function hexToRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);
@@ -132,13 +168,25 @@ function addRow(name: string, remap: Remap): number {
 addRow('LED_OK', { LED_A: '#49e36b', LED_B: '#3fbf5c' });
 addRow('LED_WARN', { LED_A: '#f2b233', LED_B: '#49e36b' });
 addRow('LED_DOWN', { LED_A: '#ef4b3b', LED_B: '#ef4b3b' });
+// Activity blink: the same states with the B lights dimmed. The scene alternates rows.
+addRow('LED_OK_BLINK', { LED_A: '#49e36b', LED_B: '#1f6a33' });
+addRow('LED_WARN_BLINK', { LED_A: '#f2b233', LED_B: '#1f6a33' });
+addRow('LED_DOWN_BLINK', { LED_A: '#ef4b3b', LED_B: '#6e1f18' });
 // Plants: healthy (base) vs neglected
-addRow('PLANT_DEAD', { PLANT: '#8b7a46', PLANT_B: '#6f6038' });
+addRow('PLANT_DEAD', { PLANT: '#8b7a46', PLANT_B: '#6f6038', PLANT_HI: '#9c8a52' });
 // Screens
-addRow('SCREEN_BSOD', { SCREEN: '#2347c9', SCREEN_HI: '#e8ecff' });
-addRow('SCREEN_OFF', { SCREEN: '#1a1c1e', SCREEN_HI: '#26292c' });
+addRow('SCREEN_BSOD', { SCREEN: '#2347c9', SCREEN_HI: '#e8ecff', SCREEN_T2: '#e8ecff' });
+addRow('SCREEN_OFF', { SCREEN: '#1a1c1e', SCREEN_HI: '#1a1c1e', SCREEN_T2: '#1a1c1e' });
+// Someone is working: the two "text" tones swap now and then, so screens flicker with activity.
+addRow('SCREEN_ALT', { SCREEN_HI: '#5b90c4', SCREEN_T2: '#9cc8ee' });
+// The IT wallboard follows the service level. Status colours, so never cyan (D34).
+addRow('DASH_WARN', { DASH_A: '#f2b233' });
+addRow('DASH_BAD', { DASH_A: '#ef4b3b' });
+addRow('DASH_OFF', { DASH_BG: '#1a1c1e', DASH_A: '#24282c', DASH_B: '#24282c' });
+// Carpet tiles are laid in two dye lots. Nobody signed that off.
+addRow('CARPET_ALT', { CARPET: '#606975', CARPET_B: '#57606c', CARPET_FLECK: '#6f7985', FLOOR_IT: '#3b6164', FLOOR_IT_B: '#36595c', FLOOR_IT_FLECK: '#487477' });
 // Ticket bubble urgency
-addRow('BUBBLE_AMBER', { ALERT: '#f2a93b' });
+addRow('BUBBLE_AMBER', { ALERT: '#f2a93b', ALERT_DARK: '#b06f17', BUBBLE_MARK: '#4a2d08' });
 // Selection-free "ghost" row for empty slots
 addRow('GHOST', Object.fromEntries(entries.map(([n]) => [n, '#7c8a99'])));
 
@@ -146,13 +194,14 @@ addRow('GHOST', Object.fromEntries(entries.map(([n]) => [n, '#7c8a99'])));
 const SKINS = ['#f1c9a5', '#e0b48f', '#c68e63', '#a06a43', '#7a4b2c', '#5b3a24'];
 const HAIRS = ['#2a1d14', '#3b2a1e', '#6b4a2b', '#a8793f', '#d9c27a', '#8a8a8a', '#c4532d', '#1a1a1a'];
 // No near-white shirts: white is the IT manager's (you). No cyan either: cyan is IT.
-const SHIRTS = ['#8aa3c2', '#9fb0b8', '#a3b48a', '#c9a07a', '#9b8ab8', '#b7a58c', '#7a8fa0', '#b86b5e', '#5e7d6a', '#a69aa8'];
+// Muted but distinct from each other, from the beige desks and from the carpet.
+const SHIRTS = ['#7f97bd', '#b9856e', '#8fa372', '#9882b5', '#b5677a', '#6b7b9c', '#c38457', '#5e7d6a', '#8d8f98', '#a55a52', '#59638a', '#b39a5e'];
 const PANTS = ['#3a3f4a', '#2b2e33', '#5a5346', '#3d4f66', '#6a6a6a'];
 
 export const CHARACTER_ROWS: number[] = [];
 for (let i = 0; i < 48; i++) {
   const skin = SKINS[(i * 7 + 3) % SKINS.length];
-  const shirt = SHIRTS[(i * 3 + 1) % SHIRTS.length];
+  const shirt = SHIRTS[(i * 5 + 1) % SHIRTS.length];
   CHARACTER_ROWS.push(
     addRow(`CHAR_${i}`, {
       SKIN: skin,

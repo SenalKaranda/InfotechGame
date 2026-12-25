@@ -50,6 +50,7 @@ function syncView(): void {
     itStaff: s.techs.length,
     bubbles: bubblesFor(s.backlog),
     filledSlots: filled,
+    slotItems: s.slots,
     flags: new Set(s.flags.annex ? ['annex'] : []),
     stress: Math.max(0, Math.min(1, (r.utilization - 0.6) / 0.6)),
     itNames: s.techs.map((t) => t.name),
@@ -59,6 +60,9 @@ function syncView(): void {
   v.outage = outage;
   v.ledRow = outage ? ROW.LED_DOWN : r.infraUtil > 0.9 ? ROW.LED_WARN : ROW.LED_OK;
   v.plantsDead = s.kpi.csat < 45;
+  // The IT wallboard: off until there's a team to watch it, then the service level against the board's goal.
+  const slaGap = s.kpi.sla - s.qbr.targets.sla;
+  v.dashRow = !s.techs.length ? ROW.DASH_OFF : outage || slaGap < -0.1 ? ROW.DASH_BAD : slaGap < 0 ? ROW.DASH_WARN : ROW.BASE;
   v.paperModel = s.backlog > 25 ? 'paper_l' : s.backlog > 12 ? 'paper_m' : s.backlog > 5 ? 'paper_s' : null;
   view.ambient = outage ? AMBIENT_OUTAGE : AMBIENT_NORMAL;
 }
