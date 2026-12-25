@@ -82,8 +82,7 @@ That's all sprite stacking is, expressed in 3D. As a result:
   is a uniform.
 - **Shadows:** hard projected shadows, no shadow map. Each caster is a yawed box
   (centre, half extents, z range); the vertex shader sweeps it along the light onto the
-  floor (6 quads per caster, one instanced call, drawn before nothing else touches
-  alpha). The pass writes only a **mask** into the colour target's alpha, depth-tested
+  floor (6 quads per caster, one instanced call). The pass writes only a **mask** into the colour target's alpha, depth-tested
   against the scene, so overlapping shadows never double-darken; the blit shader
   multiplies masked pixels by a cool shadow tint. Walls cast around their windows and
   doorways, which is what puts the pools of window light on the floor. Shadows are box
