@@ -180,6 +180,8 @@ export class Scene {
   private propPick = new Map<PropDef, number>();
   private slotMarkerPick = new Map<string, number>();
   private targets: SceneTargets = { employees: 12, itStaff: 0, bubbles: 0, filledSlots: new Set(), stress: 0 };
+  /** Reduced motion: nothing moves unless it is going somewhere. */
+  private calm = false;
 
   constructor(readonly layout: Layout) {
     this.wallHeights = layout.walls.map(() => WALL_H);
@@ -245,7 +247,8 @@ export class Scene {
     return c ? [c.x, c.y, puppetHeadTop(c.pose)] : null;
   }
 
-  update(dt: number, cameraForward: [number, number]): void {
+  update(dt: number, cameraForward: [number, number], calm = false): void {
+    this.calm = calm;
     this.syncPresence();
     this.syncBubbles();
     const speedMul = 1 + this.targets.stress * 0.6;
@@ -419,7 +422,7 @@ export class Scene {
   private rowFor(p: PropDef, time: number): number {
     const v = this.visual;
     // A cheap per-prop clock: each one changes at its own moments.
-    const tick = (period: number) => Math.floor(time / period + ((p.x * 7 + p.y * 13) % 17) / 17);
+    const tick = (period: number) => (this.calm ? 1 : Math.floor(time / period + ((p.x * 7 + p.y * 13) % 17) / 17));
     switch (p.model) {
       case 'monitor': {
         if (v.outage) return ROW.SCREEN_BSOD;
@@ -463,7 +466,7 @@ export class Scene {
       const facing = w.normal[0] * f[0] + w.normal[1] * f[1];
       const target = facing < -0.2 ? CUT_HEIGHT : WALL_H;
       const h = this.wallHeights[i];
-      const rate = 140 * dt;
+      const rate = this.calm ? WALL_H : 140 * dt;
       this.wallHeights[i] = h < target ? Math.min(target, h + rate) : Math.max(target, h - rate);
     });
   }
@@ -506,7 +509,7 @@ export class Scene {
       if ((p.slot && !filled.has(p.slot)) || !shown(p)) continue;
       const id = this.propPick.get(p)!;
       // A desk fan sweeps from side to side.
-      const yaw = p.model === 'desk_fan' ? p.yaw + Math.sin(time * 0.9 + p.x) * 0.6 : p.yaw;
+      const yaw = p.model === 'desk_fan' && !this.calm ? p.yaw + Math.sin(time * 0.9 + p.x) * 0.6 : p.yaw;
       items.push({ model: p.model, x: p.x, y: p.y, z: p.z, yaw, palRow: this.rowFor(p, time), pickId: id, flags: flagsFor(id) });
       if (p.z <= 0) this.castProp(p, shadows);
     }
@@ -522,7 +525,7 @@ export class Scene {
         {
           x: c.x, y: c.y, yaw: c.yaw, pose: c.pose, phase: c.phase, palRow: c.palRow, pickId: c.pickId, flags: flagsFor(c.pickId),
           head: c.head, longSleeves: c.longSleeves, wave: c.ticket && c.mode === 'seated' && !this.characters.some((h) => h.helping === c && h.mode === 'fixing'),
-          headset: c.role !== 'employee', tie: c.role === 'player',
+          headset: c.role !== 'employee', tie: c.role === 'player', calm: this.calm,
         },
         items,
       );
@@ -534,9 +537,9 @@ export class Scene {
           model: 'ticket_bubble',
           x: c.x,
           y: c.y,
-          z: puppetHeadTop(c.pose) + 3 + Math.sin(time * 3 + c.phase) * 1.2,
+          z: puppetHeadTop(c.pose) + 3 + (this.calm ? 0 : Math.sin(time * 3 + c.phase) * 1.2),
           // Billboard toward the camera with a little wobble, so the "!" is always readable.
-          yaw: faceYaw(-cameraForward[0], -cameraForward[1]) + Math.sin(time * 2.2 + c.phase) * 0.35,
+          yaw: faceYaw(-cameraForward[0], -cameraForward[1]) + (this.calm ? 0 : Math.sin(time * 2.2 + c.phase) * 0.35),
           palRow: urgent ? ROW.BASE : ROW.BUBBLE_AMBER,
           pickId: c.pickId,
         });

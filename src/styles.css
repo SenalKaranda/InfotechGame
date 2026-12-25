@@ -308,9 +308,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--it); outlin
 }
 .fatal { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; pointer-events: auto; }
 .fatal p { color: var(--muted); max-width: 460px; }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
-}
+/* Reduced motion: the class follows the OS preference unless the player set it in Settings (world/motion.ts). */
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 
 /* ── KPI chips with goal + heading, KPI detail, advisor, goals, security (D38) ── */
 .chip-wrap { position: relative; }

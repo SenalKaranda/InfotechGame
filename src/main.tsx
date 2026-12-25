@@ -5,6 +5,7 @@ import { Game } from './game/controller';
 import { storedNumber } from './game/storage';
 import { App } from './ui/App';
 import { ROW } from './voxel/palette';
+import { initReduceMotion } from './world/motion';
 import { WorldView } from './world/view';
 import './styles.css';
 
@@ -23,7 +24,7 @@ try {
   throw e;
 }
 view.settings.pixelScale = Math.round(storedNumber('infotech.pixelScale', 2, 1, 4));
-view.settings.reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+initReduceMotion(view);
 
 const game = new Game();
 const sfx = new Sfx();

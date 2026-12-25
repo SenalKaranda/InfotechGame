@@ -132,7 +132,8 @@ export class WorldView {
 
   /** Rotate the camera by an angle (radians), e.g. from UI buttons. */
   nudgeYaw(rad: number): void {
-    this.yawVel += rad * 6;
+    if (this.settings.reduceMotion) this.renderer.camera.yaw += rad;
+    else this.yawVel += rad * 6;
   }
 
   /** Glide the camera to a world point (in metres). */
@@ -150,6 +151,10 @@ export class WorldView {
     const k = this.keys;
     const rot = (k.has('e') ? 1 : 0) - (k.has('q') ? 1 : 0);
     if (rot) this.yawVel = rot * 1.6;
+    const calm = this.settings.reduceMotion;
+    // Reduced motion: no coasting after a drag, no glides, no zoom easing. The camera goes
+    // where it is told and stops.
+    if (calm && !rot) this.yawVel = 0;
     if (!this.drag) {
       cam.yaw += this.yawVel * dt;
       this.yawVel *= Math.pow(0.02, dt);
@@ -162,21 +167,21 @@ export class WorldView {
       this.focus = null;
     }
     if (this.focus) {
-      const f = Math.min(1, dt * 6);
+      const f = calm ? 1 : Math.min(1, dt * 6);
       cam.targetX += (this.focus.x - cam.targetX) * f;
       cam.targetY += (this.focus.y - cam.targetY) * f;
       if (Math.hypot(this.focus.x - cam.targetX, this.focus.y - cam.targetY) < 0.5) this.focus = null;
     }
     if (k.has('=') || k.has('+')) this.zoomBy(1 + dt * 1.5);
     if (k.has('-')) this.zoomBy(1 - dt * 1.5);
-    cam.zoom += (this.zoomGoal - cam.zoom) * Math.min(1, dt * 12);
+    cam.zoom += (this.zoomGoal - cam.zoom) * (calm ? 1 : Math.min(1, dt * 12));
     // Keep the camera over the building.
     cam.targetX = Math.min(23 * 16, Math.max(-1 * 16, cam.targetX));
     cam.targetY = Math.min(16 * 16, Math.max(-1 * 16, cam.targetY));
 
     const r = this.canvas.getBoundingClientRect();
     this.renderer.resize(r.width, r.height, window.devicePixelRatio || 1, this.settings.pixelScale);
-    this.scene.update(dt, cam.forward());
+    this.scene.update(dt, cam.forward(), calm);
 
     this.items.length = 0;
     this.shadows.length = 0;
