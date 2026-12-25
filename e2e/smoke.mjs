@@ -348,6 +348,71 @@ check('Escape clears the 3D selection (R19)', sel === 0, `selectedId ${sel}`);
 await page.evaluate(() => window.__game.command({ type: 'setSpeed', speed: 0 }));
 
 // Sandboxed frames and some private modes throw on localStorage access: the game must still boot and run.
+// ── follow-ups: the left panel summary (F3, Op5), the office growing (R13), reduced motion (R17) ──
+const fu = await browser.newPage({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 });
+fu.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
+fu.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+await fu.goto(url);
+await fu.waitForFunction(() => !!window.__game, null, { timeout: 20000 });
+// A clean start, so no saved game or "while you were out" report is in the way.
+await fu.evaluate(() => localStorage.clear());
+await fu.reload();
+await fu.waitForSelector('.welcome', { timeout: 15000 });
+await fu.click('.welcome .btn.primary');
+await fu.waitForSelector('.welcome', { state: 'detached' });
+const seated = () => fu.evaluate(() => window.__view.scene.characters.filter((c) => c.role === 'employee' && c.present).length);
+const grow = (n) =>
+  fu.evaluate((n) => {
+    const s = window.__game.state;
+    s.company.headcount = n;
+    s.company.peakHeadcount = Math.max(s.company.peakHeadcount, n);
+    s.qbr.next = s.day + 60;
+    s.flags.seriesA = true;
+    s.flags.milestoneSeen = true;
+  }, n);
+await fu.evaluate(() => window.__game.command({ type: 'setSpeed', speed: 0 }));
+await grow(16);
+await fu.waitForTimeout(400);
+const at16 = await seated();
+await grow(30);
+await fu.waitForTimeout(400);
+const at30 = await seated();
+await grow(60);
+await fu.waitForTimeout(400);
+const at60 = await seated();
+check('the office shows the company growing past 16 people (R13)', at16 === 16 && at30 === 30 && at60 > 40, `${at16} / ${at30} / ${at60} at 16 / 30 / 60`);
+// A team that fixes every ticket but skips most of its maintenance: two numbers, not one "load".
+await fu.evaluate(() => {
+  const s = window.__game.state;
+  s.apps = 70;
+  s.backlog = 1;
+  s.flags.secAct = true;
+  window.__game.command({ type: 'setSpeed', speed: 1 });
+});
+await fu.waitForTimeout(600);
+await fu.evaluate(() => window.__game.command({ type: 'setSpeed', speed: 0 }));
+await fu.waitForTimeout(300);
+const fits = await fu.evaluate(() => {
+  const e = document.querySelector('.panel.left');
+  return [e.scrollHeight, e.clientHeight];
+});
+check('the left panel fits without scrolling at 1440×860 (F3)', fits[0] <= fits[1], `${fits[0]} / ${fits[1]} px`);
+const ticketsRow = (await fu.locator('[data-drill-row="tickets"]').textContent().catch(() => '')) ?? '';
+const upkeepRow = (await fu.locator('[data-drill-row="upkeep"]').textContent().catch(() => '')) ?? '';
+await fu.locator('[data-drill-row="upkeep"]').click();
+const upkeepText = (await fu.locator('.drill').textContent().catch(() => '')) ?? '';
+check('ticket load and skipped upkeep are separate values (Op5)', /Tickets\s*\d+%/.test(ticketsRow) && /% done/.test(upkeepRow) && /Skipped[\d.]+\/day/.test(upkeepText), `${ticketsRow} | ${upkeepRow}`);
+await fu.keyboard.press('Escape');
+check('Escape closes the drill-down', (await fu.locator('.drill').count()) === 0);
+// Reduced motion: the Settings toggle drives the view and the UI's animations.
+await fu.click('.icon-btn[title="Settings"]');
+await fu.locator('.settings label', { hasText: 'Reduce motion' }).locator('input').check();
+const calm = await fu.evaluate(() => [window.__view.settings.reduceMotion, document.documentElement.classList.contains('reduce-motion')]);
+await fu.locator('.settings label', { hasText: 'Reduce motion' }).locator('input').uncheck();
+const lively = await fu.evaluate(() => window.__view.settings.reduceMotion);
+check('the reduce-motion toggle reaches the office and the UI (R17)', calm[0] === true && calm[1] === true && lively === false, JSON.stringify({ calm, lively }));
+await fu.close();
+
 const blocked = await browser.newPage({ viewport: { width: 1440, height: 860 } });
 const blockedErrors = [];
 blocked.on('pageerror', (e) => blockedErrors.push(e.message));

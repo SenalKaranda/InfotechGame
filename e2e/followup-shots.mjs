@@ -78,7 +78,7 @@ if (want('f1-wallboard')) {
   const page = await open();
   await setup(page, { headcount: 30, techs: 3, rack: 'small_rack', backlog: 2, sla: 0.95 });
   await settle(page);
-  await shot(page, 'f1-wallboard');
+  await shot(page, 'f1-wallboard', { x: 700, y: 340, width: 520, height: 420 });
   await page.close();
 }
 
@@ -90,6 +90,13 @@ for (const [w, h] of [[1440, 860], [1280, 720]]) {
   await setup(page, { headcount: 110, techs: 6, rack: 'proper_rack', rack2: 'proper_rack', apps: 70, backlog: 2, sla: 0.96, day: 300.2, secAct: true });
   await settle(page, 3000);
   await shot(page, name, { x: 0, y: 0, width: 620, height: h });
+  // The drill-down behind the Upkeep row (after the restructure only).
+  if (w === 1440 && (await page.locator('[data-drill-row="upkeep"]').count())) {
+    await page.locator('[data-drill-row="upkeep"]').click();
+    await page.mouse.move(700, 300);
+    await page.waitForTimeout(400);
+    await shot(page, `${name}-drill`, { x: 0, y: 0, width: 660, height: h });
+  }
   await page.close();
 }
 
