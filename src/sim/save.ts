@@ -1,4 +1,4 @@
-import { TIER1, TIER1_SLOTS } from '../content/company';
+import { TIER1, TIER1_SLOTS, TIME } from '../content/company';
 import { PROJECTS } from '../content/projects';
 import { SAVE_VERSION, type GameState } from './state';
 
@@ -35,6 +35,12 @@ const migrations: Record<number, (s: Record<string, unknown>) => Record<string, 
   },
   // v4: breach fallout (D42).
   3: (st) => ({ ...st, security: { ...(st.security as object), fallout: 0 } }),
+  // v5: the board's security ask (D43). A save already in the security act gets a fresh ask, due in two reviews.
+  4: (st) => {
+    const secAct = !!(st.flags as Record<string, boolean>).secAct;
+    const next = (st.qbr as { next: number }).next;
+    return { ...st, security: { ...(st.security as object), ask: secAct ? 0 : -1, askDue: secAct ? next + TIME.daysPerQuarter : 0 } };
+  },
 };
 
 export function serialize(s: GameState, now = Date.now()): string {

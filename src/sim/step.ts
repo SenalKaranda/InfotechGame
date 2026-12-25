@@ -34,6 +34,7 @@ export type SimEvent =
   | { type: 'requestLapsed'; id: string }
   | { type: 'expand' }
   | { type: 'fallout'; amount: number }
+  | { type: 'boardAsk'; controls: string[] }
   | { type: 'error'; message: string };
 
 export interface StepOptions {
@@ -247,6 +248,31 @@ function resolveCard(s: GameState, optionId: string | null, auto: boolean, out: 
   out.push({ type: 'cardResolved', id: card.id, auto, result });
 }
 
+/** Short names for the board's list (D43), as the board would write them. */
+const ASK_NAME: Record<string, string> = { mfa: 'MFA', backups: 'tested backups', patching: 'patch management', sso: 'single sign-on', training: 'phishing training' };
+export function askNames(list: string[]): string {
+  const n = list.map((c) => ASK_NAME[c] ?? c);
+  return n.length <= 1 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
+}
+
+/**
+ * The board relays the insurer's list (D43). It is checked at the first review with at least
+ * `boardAskNoticeDays` of notice, so it never lands as a surprise.
+ */
+function announceAsk(s: GameState, kind: 'ask' | 'askMore' | 'askAgain', out: SimEvent[], extra: { new?: string[]; missing?: string[] } = {}): void {
+  const list = TIER1.boardAsks[s.security.ask];
+  let due = s.qbr.next;
+  while (due - s.day < TIER1.boardAskNoticeDays) due += TIME.daysPerQuarter;
+  s.security.askDue = due;
+  const text = BOARD[kind]
+    .replace('{list}', askNames(list))
+    .replace('{new}', askNames(extra.new ?? []))
+    .replace('{missing}', askNames(extra.missing ?? []))
+    .replace('{days}', String(Math.ceil(due - s.day)));
+  chat(s, 'The Board', text, 'board');
+  out.push({ type: 'boardAsk', controls: [...list] });
+}
+
 function resolveQbr(s: GameState, choice: 'honest' | 'spin', out: SimEvent[]): void {
   const q = s.qbr.pending;
   if (!q) return;
@@ -270,6 +296,10 @@ function resolveQbr(s: GameState, choice: 'honest' | 'spin', out: SimEvent[]): v
     if (!q.met.csat) comments.push(BOARD.csat[0]);
     if (!q.met.budget) comments.push(BOARD.budget[0]);
     if (q.met.security === false) comments.push(BOARD.security[0]);
+    if (q.met.controls === false) {
+      const ctl = computeMods(s).controls;
+      comments.push(BOARD.controls.replace('{missing}', askNames((q.asked ?? []).filter((c) => !ctl[c]))));
+    }
     comments.push(BOARD.honestMiss[0]);
   }
   // The ratchet (GDD §9): hit a target and it moves.
@@ -285,6 +315,17 @@ function resolveQbr(s: GameState, choice: 'honest' | 'spin', out: SimEvent[]): v
   s.qbr.next += TIME.daysPerQuarter;
   chat(s, 'The Board', done.comment!, 'board');
   out.push({ type: 'qbrResolved' });
+  // The insurer's list (D43): longer next year if you met it, the same again if you didn't.
+  if (q.met.controls === true && s.security.ask < TIER1.boardAsks.length - 1) {
+    const before = TIER1.boardAsks[s.security.ask];
+    s.security.ask++;
+    announceAsk(s, 'askMore', out, { new: TIER1.boardAsks[s.security.ask].filter((c) => !before.includes(c)) });
+  } else if (q.met.controls === false) {
+    const ctl = computeMods(s).controls;
+    announceAsk(s, 'askAgain', out, { missing: (q.asked ?? []).filter((c) => !ctl[c]) });
+  } else if (q.met.controls === true) {
+    s.security.askDue = s.qbr.next;
+  }
 }
 
 export function applyCommand(s: GameState, c: Command, out: SimEvent[]): void {
@@ -563,6 +604,14 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
     }
     const met: QbrResult['met'] = { sla: s.kpi.sla >= t.sla, uptime: s.kpi.uptime >= t.uptime, csat: s.kpi.csat >= t.csat, budget: s.budget >= 0 };
     if (s.flags.secAct) met.security = s.security.majorThisQuarter === 0;
+    // The board's ask (D43), once it has had its notice period.
+    let asked: QbrResult['asked'];
+    let askedDone: number | undefined;
+    if (s.security.ask >= 0 && s.qbr.next >= s.security.askDue) {
+      asked = [...TIER1.boardAsks[s.security.ask]];
+      askedDone = asked.filter((c) => r.mods.controls[c]).length;
+      met.controls = askedDone === asked.length;
+    }
     s.qbr.pending = {
       day: s.day,
       quarter: Math.round(s.qbr.next / TIME.daysPerQuarter),
@@ -572,6 +621,8 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
       budget: s.budget,
       met,
       incidents: s.flags.secAct ? s.security.majorThisQuarter : undefined,
+      asked,
+      askedDone,
       swept: swept > 0 ? swept : undefined,
       targets: { ...t },
       deadline: s.day + QBR_WAIT_DAYS,
@@ -594,6 +645,8 @@ export function step(s: GameState, dt: number, out: SimEvent[], opts: StepOption
     s.flags.secAct = true;
     chat(s, 'CEO', CEO.securityAct, 'ceo');
     out.push({ type: 'milestone' });
+    s.security.ask = 0;
+    announceAsk(s, 'ask', out);
   }
 
   tutorial(s, r);

@@ -7,6 +7,7 @@ import type { WorldView } from '../world/view';
 import { CardModal, MilestoneModal, OfflineModal, QbrModal, SettingsModal, WelcomeModal } from './modals';
 import { AdvisorBar, Chat, GoalsPanel, Inspector, LeftPanel, RequestsPanel, RoleTag, TopBar } from './panels';
 import { GOALS } from '../sim/goals';
+import { askNames } from '../sim/step';
 import { REQUEST } from '../content/requests';
 
 export interface Ctx {
@@ -218,6 +219,9 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
           case 'expand':
             sfx.cash();
             toast('The IT area now has three more desk slots.', 'good');
+            break;
+          case 'boardAsk':
+            toast(`The board relayed your insurer's list: ${askNames(e.controls)}. See the Security panel.`, 'info', 6000);
             break;
           case 'fallout':
             toast(`Customers heard about it. Growth −${Math.round(e.amount * 100)}% for now, fading over ~2 months. Click the headcount for details.`, 'bad', 6000);

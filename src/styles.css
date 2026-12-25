@@ -334,3 +334,6 @@ button.chip:hover, button.chip.open { background: #ffffff12; }
 .msg.request { border-left-color: #e58fb5; }
 .msg.request b { color: #f3c1d6; }
 .expand { margin: 6px 0 2px; }
+
+/* ── board's security ask (D43) ── */
+.board-ask { margin-top: 6px; padding: 5px 7px; border-left: 3px solid var(--warn); background: #0000002a; }

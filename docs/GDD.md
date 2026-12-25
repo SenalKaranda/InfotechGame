@@ -344,6 +344,12 @@ optional spin choices, board comments (the satire carrier), and the new budget
 multiplier. Targets ratchet upward. A QBR should never take more than ~20 seconds of
 attention.
 
+From the security act (D43), the board also checks **the insurer's list**: the controls
+your cyber insurer's renewal questionnaire asks for (MFA and tested backups, then patch
+management, then single sign-on). It's scored like any target, but only after at least
+45 days' notice. It gets longer each year you meet it and repeats when you miss it. The
+Security panel shows what's ticked and how many days are left.
+
 ## 10. Career stats & endings (D28)
 
 These stats are tracked across the whole career and **shown in a Career panel**, so the
@@ -467,6 +473,7 @@ and a sad printer grind. Music (muzak / elevator jazz satire) comes later.
 | A missing security control loses enterprise deals | Vendor surveys only (figures unverified). Used as a mechanic, no number quoted | Low |
 | Successful cyberattacks cut the target's sales growth (−3.2 pp year on year in the working paper) | Kamiya, Kang, Kim, Milidonis & Stulz, *Journal of Financial Economics* 139(3), 2021; NBER w24409 | High (direction), medium (size) |
 | "Lost business" is ~31% of breach cost ($1.38M of $4.44M average) | IBM, Cost of a Data Breach Report 2025 | Medium |
+| Cyber insurers require MFA (a top reason for denial) and tested backups; renewals get stricter | Indiana Office of Technology cyber-insurance toolkit; Gallagher; CSO Online. Mostly broker/vendor sources | Medium |
 
 Links:
 - https://www.brighttalk.com/resource/core/447335/benchmarking-roundup---summary-of-2023-service-and-support-benchmarks-v3_954461.pdf
@@ -489,3 +496,6 @@ Links:
 - https://econpapers.repec.org/RePEc:eee:jfinec:v:139:y:2021:i:3:p:719-749
 - https://www.nber.org/digest/jun18/economic-and-financial-consequences-corporate-cyberattacks
 - https://www.ibm.com/think/insights/data-matters/cost-of-a-data-breach
+- https://www.in.gov/cybersecurity/education/cyber-law-and-insurance/cyber-insurance-toolkit/underwriting-security-controls-questions-resources/
+- https://www.ajg.com/news-and-insights/top-9-areas-of-focus-for-cyber-insurance-underwriters/
+- https://www.csoonline.com/article/3619877/17-cyber-insurance-application-questions-youll-need-to-answer.html

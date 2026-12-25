@@ -5,7 +5,7 @@ import { REQUEST } from '../content/requests';
 import { openGoals } from './goals';
 import type { Rates } from './rates';
 import type { GameState, OpenRequest } from './state';
-import { canBuy, canContract, canExpand, canHire, canStartProject, canStartRequest, controlName, missingControls } from './step';
+import { askNames, canBuy, canContract, canExpand, canHire, canStartProject, canStartRequest, controlName, missingControls } from './step';
 
 /**
  * The bottleneck advisor (D38): names your biggest problem right now and one fix.
@@ -214,7 +214,18 @@ export function advise(s: GameState, r: Rates): Advice[] {
 
   // Breach fallout (D42): say why growth slowed, and what stops the next one.
   const hurt = r.fallout >= 0.05 ? `Customers are wary after the breach: growth −${pct(r.fallout)}, fading. ` : '';
-  if (r.securityActive && r.posture < 45) {
+  // The board's ask (D43): a dated target, so it outranks the general security nudge.
+  const ask = s.security.ask >= 0 ? TIER1.boardAsks[s.security.ask] : [];
+  const askMissing = ask.filter((c) => !r.mods.controls[c]);
+  const askDays = s.security.askDue - s.day;
+  if (askMissing.length && askDays <= 40) {
+    const p = PROJECTS.find((x) => x.effects.control === askMissing[0] && !s.projects[x.id].done);
+    out.push({
+      id: 'board-ask', tone: askDays <= 10 ? 'bad' : 'warn',
+      text: `${hurt}The board checks the insurer's list at the review in ${days(askDays)}: ${askNames(askMissing)} still missing (missed: board −7).`,
+      action: p ? projectAction(p) : undefined,
+    });
+  } else if (r.securityActive && r.posture < 45) {
     const missing = nextProject(s, ['security'], ['mfa', 'backups', 'patching']);
     const perQuarter = r.incidentPerDay * 90;
     out.push({

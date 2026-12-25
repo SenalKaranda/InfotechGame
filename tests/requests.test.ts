@@ -6,6 +6,7 @@ import { REQUEST, REQUESTS } from '../src/content/requests';
 import { advise } from '../src/sim/advisor';
 import { GOALS } from '../src/sim/goals';
 import { computeRates } from '../src/sim/rates';
+import { deserialize, serialize } from '../src/sim/save';
 import { newGame, type GameState } from '../src/sim/state';
 import { applyCommand, canBuy, canExpand, canHire, canStartProject, canStartRequest, step, type SimEvent } from '../src/sim/step';
 
@@ -340,5 +341,113 @@ describe('breach fallout (D42): security pays in growth', () => {
     const w0 = computeRates(s).incidentWeights.account_takeover;
     s.projects.mfa.done = true;
     expect(computeRates(s).incidentWeights.account_takeover).toBeCloseTo(w0 * 0.1, 6);
+  });
+});
+
+describe("the board's security ask (D43): the insurer's list", () => {
+  function act() {
+    const s = calm();
+    s.company.headcount = TIER1.securityActHeadcount + 0.5;
+    const out: SimEvent[] = [];
+    step(s, TIME.dt, out);
+    return { s, out };
+  }
+  function review(s: GameState) {
+    const out: SimEvent[] = [];
+    s.day = s.qbr.next - 0.02;
+    step(s, TIME.dt, out);
+    expect(s.qbr.pending).not.toBeNull();
+    const pending = s.qbr.pending!;
+    applyCommand(s, { type: 'chooseQbr', choice: 'honest' }, out);
+    return { pending, out };
+  }
+
+  it('the security act brings the list, with at least 45 days of notice', () => {
+    const { s, out } = act();
+    expect(s.flags.secAct).toBe(true);
+    expect(s.security.ask).toBe(0);
+    expect(s.security.askDue - s.day).toBeGreaterThanOrEqual(TIER1.boardAskNoticeDays);
+    expect(out.find((e) => e.type === 'boardAsk')).toEqual({ type: 'boardAsk', controls: ['mfa', 'backups'] });
+    expect(s.chat.some((m) => m.kind === 'board' && /MFA and tested backups/.test(m.text))).toBe(true);
+  });
+
+  it('an act that starts 10 days before a review is checked at the one after (no ambush)', () => {
+    const s = calm();
+    s.day = s.qbr.next - 10;
+    s.company.headcount = TIER1.securityActHeadcount + 0.5;
+    step(s, TIME.dt, []);
+    expect(s.security.askDue).toBe(s.qbr.next + TIME.daysPerQuarter);
+    const line = s.chat.find((m) => m.kind === 'board' && /insurer/.test(m.text));
+    expect(line?.text).toMatch(new RegExp(`in ${Math.ceil(s.security.askDue - s.day)} days`));
+  });
+
+  it("a review too soon after the ask doesn't score it, and says what's coming", () => {
+    const { s } = act();
+    s.security.askDue = s.qbr.next + TIME.daysPerQuarter;
+    const { pending } = review(s);
+    expect(pending.met.controls).toBeUndefined();
+    expect(pending.asked).toBeUndefined();
+  });
+
+  it('met: +6 like any target, and next year the list is longer', () => {
+    const { s } = act();
+    s.projects.mfa.done = true;
+    s.projects.backups.done = true;
+    s.security.askDue = s.qbr.next;
+    const { pending, out } = review(s);
+    expect(pending.met.controls).toBe(true);
+    expect(pending.askedDone).toBe(2);
+    expect(s.security.ask).toBe(1);
+    expect(out.find((e) => e.type === 'boardAsk')).toEqual({ type: 'boardAsk', controls: ['mfa', 'backups', 'patching'] });
+    expect(s.chat.at(-1)?.text).toMatch(/adds patch management/);
+  });
+
+  it('missed: −7, the board names the gap, and the same list comes back', () => {
+    const { s } = act();
+    s.projects.mfa.done = true;
+    s.security.askDue = s.qbr.next;
+    const { pending } = review(s);
+    expect(pending.met.controls).toBe(false);
+    expect(pending.askedDone).toBe(1);
+    expect(s.qbr.history.at(-1)?.comment).toMatch(/blanks next to tested backups/);
+    expect(s.security.ask).toBe(0);
+    expect(s.security.askDue).toBeGreaterThan(s.day);
+    expect(s.chat.at(-1)?.text).toMatch(/Same list/);
+  });
+
+  it('the confidence swing between meeting and missing it is 13 points', () => {
+    const run = (done: boolean) => {
+      const { s } = act();
+      s.projects.mfa.done = done;
+      s.projects.backups.done = done;
+      s.security.askDue = s.qbr.next;
+      s.confidence = 50;
+      review(s);
+      return s.confidence;
+    };
+    expect(run(true) - run(false)).toBe(13);
+  });
+
+  it('the advisor warns 40 days out and points at the missing control', () => {
+    const { s } = act();
+    s.projects.mfa.done = true;
+    s.security.askDue = s.day + 60;
+    expect(advise(s, computeRates(s)).some((a) => a.id === 'board-ask')).toBe(false);
+    s.security.askDue = s.day + 30;
+    const a = advise(s, computeRates(s)).find((x) => x.id === 'board-ask');
+    expect(a?.text).toMatch(/tested backups still missing/);
+    expect(a?.action).toEqual(expect.objectContaining({ kind: 'project', id: 'backups' }));
+  });
+
+  it('an old save already in the security act gets the list, due in two reviews', () => {
+    const s = calm();
+    s.flags.secAct = true;
+    const old = JSON.parse(serialize(s));
+    old.v = 4;
+    delete old.state.security.ask;
+    delete old.state.security.askDue;
+    const back = deserialize(JSON.stringify(old)).state;
+    expect(back.security.ask).toBe(0);
+    expect(back.security.askDue).toBe(s.qbr.next + TIME.daysPerQuarter);
   });
 });

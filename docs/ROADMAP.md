@@ -186,6 +186,37 @@ time tax that buys a calmer board and half the outages. Vendor breaches are the 
 incident (every app is a door) and MFA and backups don't stop them. Only SSO and fewer apps
 do.
 
+## Session 3c: the board's security ask
+
+**Asked:** "board security target", to remove the small time cost security still had for
+a near-optimal player. **Built:** D43. The board relays the insurer's list (MFA + tested
+backups, growing each year you meet it), gives at least 45 days' notice, and scores it at
+the review.
+
+**Measured (40 seeds, paired):**
+
+| | Before D43 | After D43 |
+|---|---|---|
+| Scripted bot: faster with security | 15/37, median +0.4 min | 14/36, median +0.5 min |
+| Follower: faster with security | 23/37, median −1.3 min | 21/37, median −0.3 min |
+| Final board, follower with / without security | 76 / 30 | **83 / 25** |
+| Final board, scripted bot with / without | 69 / 52 | **74 / 42** |
+
+**Honest read: it didn't do what it was for.** Time-to-Series A didn't move, for a
+structural reason. The security act starts around day 110–130, the first review that can
+check the list is day 180, and Series A lands around day 190. Board confidence also sits
+near its cap of 100 for everyone until then, so meeting the target adds nothing and missing
+it costs only ~10 days of slightly slower growth. The stick lands after Series A: a board at
+25 means a ~15% smaller budget, and in Challenge mode (not built yet) it's how you get
+fired. The follower got a bit slower: the board line keeps pushing tested backups even after
+MFA lifts posture past the old nudge's threshold, and before Series A backups is insurance
+that rarely pays.
+
+**What would actually remove the tax:** let tier 1 run past Series A (Q6), so security's
+payoff (fewer breaches, Globex, SOC 2, a funded board) gets time to land. Shortening the
+notice period or starting the act earlier would make the number move, but it would be an
+ambush, and the act is tied to the company becoming a target at ~30 people.
+
 ## Biggest risks (ranked)
 
 1. **Fun.** Aggregate queue math can feel like a spreadsheet. The M2 playtest is the

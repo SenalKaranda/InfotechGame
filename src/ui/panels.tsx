@@ -796,6 +796,22 @@ function SecurityPanel({ ctx }: { ctx: Ctx }) {
       <div class="small muted">
         Ransomware today: {controls.backups ? 'restore from backups, about a day down.' : 'no backups, so pay up or rebuild for days.'}
       </div>
+      {s.security.ask >= 0 && (
+        <Tip tip="Your cyber insurer's renewal questionnaire, relayed by the board. Each board review checks it: met +6 confidence, missed −7. Meet it and next year's list is longer.">
+          <div class="board-ask" id="board-ask">
+            <div class="small">
+              Board checks at the review in <b>{Math.max(0, Math.ceil(s.security.askDue - s.day))} days</b>:
+            </div>
+            <div class="small">
+              {TIER1.boardAsks[s.security.ask].map((c) => (
+                <span class={controls[c] ? 'ok' : 'bad'}>
+                  {controls[c] ? '✓' : '✗'} {CONTROL_LABEL[c]}{' '}
+                </span>
+              ))}
+            </div>
+          </div>
+        </Tip>
+      )}
     </section>
   );
 }

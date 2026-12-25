@@ -239,6 +239,19 @@ const trustText = (await page.locator('[data-detail="growth"]').textContent().ca
 check('a breach shows in the growth breakdown as customer trust', /Customer trust/.test(trustText) && /×0\.80/.test(trustText) && /after a breach/.test(trustText), trustText.slice(0, 160));
 await page.mouse.click(720, 640);
 await page.evaluate(() => { window.__game.state.security.fallout = 0; delete window.__game.state.flags.secAct; });
+
+// The board's security ask (D43): the security act brings the insurer's list to the Security panel.
+await page.evaluate(() => {
+  const s = window.__game.state;
+  s.security.ask = -1;
+  s.company.headcount = 30.5;
+  window.__game.command({ type: 'setSpeed', speed: 1 });
+});
+await page.waitForFunction(() => window.__game.state.security.ask === 0, null, { timeout: 8000 }).catch(() => {});
+await page.evaluate(() => window.__game.command({ type: 'setSpeed', speed: 0 }));
+await page.waitForTimeout(400);
+const askText = (await page.locator('#board-ask').textContent().catch(() => '')) ?? '';
+check("the security act brings the insurer's list to the Security panel", /Board checks at the review in \d+ days/.test(askText) && /MFA/.test(askText) && /Tested backups/.test(askText), askText);
 await page.evaluate(() => {
   const s = window.__game.state;
   s.requests.open = [];

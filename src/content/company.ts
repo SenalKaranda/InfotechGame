@@ -1,4 +1,5 @@
 import type { SlotType } from './items';
+import type { SecurityControl } from './projects';
 
 /**
  * Tier parameters (GDD §5, §6). Every number here is (tune): first guesses that the
@@ -92,6 +93,16 @@ export const TIER1 = {
   securityActHeadcount: 30,
   /** Incidents/day per unit of exposure and threat weight, before controls. */
   incidentBase: 0.012,
+  /**
+   * Board security ask (D43): the cyber insurer's renewal questionnaire, relayed by the board.
+   * Scored at a review given at least `boardAskNoticeDays` of notice; it gets longer each time you meet it.
+   */
+  boardAsks: [
+    ['mfa', 'backups'],
+    ['mfa', 'backups', 'patching'],
+    ['mfa', 'backups', 'patching', 'sso'],
+  ] as SecurityControl[][],
+  boardAskNoticeDays: 45,
   /** Breach fallout (D42): growth × (1 − fallout); fallout decays with this time constant (days) up to this cap. */
   falloutDecayDays: 30,
   falloutMax: 0.6,

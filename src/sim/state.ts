@@ -1,8 +1,8 @@
 import { TIER1, TIER1_SLOTS, TIME } from '../content/company';
-import { PROJECTS } from '../content/projects';
+import { PROJECTS, type SecurityControl } from '../content/projects';
 
 /** The whole game is one JSON-safe object (TECH §4): no classes, maps or functions. */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export type Mode = 'standard' | 'challenge' | 'hardcore';
 
@@ -49,8 +49,11 @@ export interface QbrResult {
   uptime: number;
   csat: number;
   budget: number;
-  /** `security` only exists once the security act has started (D37). */
-  met: { sla: boolean; uptime: boolean; csat: boolean; budget: boolean; security?: boolean };
+  /** `security` only exists once the security act has started (D37); `controls` once the board's ask is due (D43). */
+  met: { sla: boolean; uptime: boolean; csat: boolean; budget: boolean; security?: boolean; controls?: boolean };
+  /** The insurer's list the board checked at this review (D43), and how many were in place. */
+  asked?: SecurityControl[];
+  askedDone?: number;
   /** Major security incidents this quarter. */
   incidents?: number;
   /** Unspent budget Finance took back at quarter end (D36). */
@@ -89,8 +92,11 @@ export interface GameState {
   nextContractorId: number;
   /** Apps and systems the company runs (D35). */
   apps: number;
-  /** fallout (D42): 0–0.6, growth × (1 − fallout) while customers remember a breach. */
-  security: { incidents: number; majorThisQuarter: number; fallout: number };
+  /**
+   * fallout (D42): 0–0.6, growth × (1 − fallout) while customers remember a breach.
+   * ask (D43): index into TIER1.boardAsks, −1 before the security act; askDue: the review day that checks it.
+   */
+  security: { incidents: number; majorThisQuarter: number; fallout: number; ask: number; askDue: number };
   fiscal: { warnedFor: number; sweptTotal: number };
   /** Department requests (D39): delivered ones make the company grow faster. */
   requests: { open: OpenRequest[]; active: number | null; nextUid: number; nextAt: number; delivered: string[]; refused: string[] };
@@ -140,7 +146,7 @@ export function newGame(seed = (Date.now() % 2147483647) | 0, mode: Mode = 'stan
     contractors: [],
     nextContractorId: 1,
     apps: TIER1.appsStart,
-    security: { incidents: 0, majorThisQuarter: 0, fallout: 0 },
+    security: { incidents: 0, majorThisQuarter: 0, fallout: 0, ask: -1, askDue: 0 },
     fiscal: { warnedFor: -1, sweptTotal: 0 },
     requests: { open: [], active: null, nextUid: 1, nextAt: 0, delivered: [], refused: [] },
     burnout: 10,

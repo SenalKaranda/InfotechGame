@@ -5,7 +5,7 @@ import type { OfflineReport } from '../sim/offline';
 import { store } from '../game/storage';
 import { exportString, importString } from '../sim/save';
 import { calendar } from '../sim/state';
-import { optionAvailable } from '../sim/step';
+import { askNames, optionAvailable } from '../sim/step';
 import { money, pct } from './format';
 import type { Ctx } from './App';
 
@@ -60,6 +60,9 @@ export function QbrModal({ ctx }: { ctx: Ctx }) {
     ['IT budget', money(q.budget), '≥ $0', q.met.budget],
   ];
   if (q.met.security !== undefined) rows.push(['Major security incidents', String(q.incidents ?? 0), '0', q.met.security]);
+  if (q.met.controls !== undefined && q.asked) rows.push(["The insurer's list", `${q.askedDone ?? 0} of ${q.asked.length}`, askNames(q.asked), q.met.controls]);
+  const sec = ctx.game.state.security;
+  const upcoming = sec.ask >= 0 && q.met.controls === undefined ? askNames(TIER1.boardAsks[sec.ask]) : null;
   const choose = (choice: 'honest' | 'spin') => {
     ctx.sfx.cash();
     ctx.game.command({ type: 'chooseQbr', choice });
@@ -92,6 +95,7 @@ export function QbrModal({ ctx }: { ctx: Ctx }) {
             ))}
           </tbody>
         </table>
+        {upcoming && <p class="small muted">Next review, the board also checks the insurer's list: {upcoming}.</p>}
         {q.swept !== undefined && (
           <p class="small bad">
             Use it or lose it: Finance swept {money(q.swept)} of unspent budget back before the meeting. The budget above is what's left.
