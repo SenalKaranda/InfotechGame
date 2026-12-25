@@ -275,6 +275,25 @@ breach fallout (e5b8c66), it gives 37 faster vs 31 slower for a good player and 
 for an average one. So D42 is what made security pay; D43 changed the board number, not
 the time.
 
+**Visual follow-ups (D49), on the visual branch, merged:** the wallboard faces the
+default camera (F1); the left panel is a summary with drill-downs, and the old "Load"
+bar, which mixed tickets and upkeep, is split into ticket load and upkeep done (F3, Op5);
+the office fills up past 16 people (R13); reduce motion (R17).
+
+| Scene (SwiftShader, 1440×860 at 2×) | Slices | Draw calls | fps |
+|---|---|---|---|
+| 16 employees | 5,095 | 9 | 16–17 |
+| 30 employees | 6,737 | 9 | 15 |
+| 60 employees | 7,802 | 9 | 15 |
+| 60 employees, 200-ticket queue | 7,930 | 9 | 15.5 |
+
+About 50% more slices at 60 people than before R13, about 10% slower in software. Real
+GPU still unmeasured.
+
+Known weak spots in the visuals: at 1280×720 a very busy left panel scrolls by ~56 px;
+34 → 60 employees adds only 10 people on screen; the south bench is seen from behind at
+the default camera; the wallboard has its back to two IT desks.
+
 **Still true, and worth saying plainly:**
 
 - The time payoff is small: a median of 0.3–0.5 min on a ~17-minute run. Security mostly

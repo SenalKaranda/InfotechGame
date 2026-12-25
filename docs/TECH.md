@@ -96,6 +96,19 @@ That's all sprite stacking is, expressed in 3D. As a result:
   instances), so the office reads as an object. Behind it, where depth is still clear,
   the blit shader draws a world-anchored dot grid (`Camera.groundMap` gives the
   pixel → ground affine map), so panning and rotating have a reference.
+- **Office growth (R13):** desks arrive in blocks as peak headcount rises (a third
+  pair on each cluster at 24 desks, a north row at 34, a south bench at 40, the breakout
+  corner at 44). People are drawn one per employee up to 34; from 34 to Series A the
+  picture is a sample (44 people at 60 employees). Desks follow the peak, so furniture
+  doesn't vanish if the company shrinks. Ticket bubbles cap at 24. All of it is derived
+  read-only from the sim: `main.tsx` passes headcount through `visibleEmployees` and
+  `desksFor` (`scene/layout.ts`) and `bubblesFor`.
+  Cost on SwiftShader: 5.1k slices at 16 people, 7.8k at 60, still 9 draw calls.
+- **Reduced motion (R17):** `world/motion.ts`. Follows the OS setting until the player
+  changes it in Settings, then persists in `localStorage["infotech.reduceMotion"]`. On:
+  no idle bobs, LED blinks, screen flicker or fan sweep; no camera glide; walls cut
+  instantly; CSS animations and transitions off; no smooth scrolling. People still walk,
+  with a smaller arm swing and no bob.
 
 ### 3.3 Pixel look (D21)
 

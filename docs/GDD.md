@@ -416,12 +416,19 @@ The save format carries `mode` from day 1.
   that takes you to the fix (a slot, a project, hire, a contractor).
 - **Goals** (right column, when nothing is selected): the next three open goals with
   progress. They latch and pay a little board confidence.
-- **Left panel:** teams and named leads (burnout bars, hire/fire).
+- **Left panel:** you, your team (two-column roster, hire, burnout), then one summary row
+  each for Tickets, Upkeep, Servers, Security and Projects. Clicking a row opens its
+  detail beside the panel. Tickets shows the ticket load (tickets in ÷ time kept for
+  tickets, the number behind SLA); Upkeep shows how much maintenance gets done and what
+  is skipped (it becomes tech debt). Fits without scrolling at 1440×860; at 1280×720 a
+  very busy panel scrolls.
 - **Right panel:** inspector for the selected room, slot or person.
 - **Bottom drawer:** projects (automation tree), career panel.
 - **Chat feed:** `#it-help` in the parody chat app "SlackOff": the main voice of the
   user base ("hey quick question", "is the internet down or is it just me").
 - **Modals:** crisis cards, QBR, job offers, "While you were out".
+- **Settings:** pixel size, outlines, **reduce motion** (follows the OS setting until
+  changed), sound, export/import, new game.
 - **World controls:** drag to rotate (yaw), wheel to zoom, right/middle-drag to pan,
   Q/E rotate, click to select. Walls between the camera and the room cut away
   automatically.

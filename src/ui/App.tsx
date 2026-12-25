@@ -53,7 +53,7 @@ export function App({ game, view, sfx }: { game: Game; view: WorldView; sfx: Sfx
     const el = document.getElementById(elementId);
     if (!el) return;
     sfx.click();
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.scrollIntoView({ block: 'center', behavior: view.settings.reduceMotion ? 'auto' : 'smooth' });
     el.classList.toggle('flash', false);
     void el.offsetWidth; // restart the animation
     el.classList.toggle('flash', true);

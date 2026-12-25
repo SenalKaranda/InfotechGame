@@ -53,6 +53,7 @@ pushback raised at the time, so we can see why it was made before revisiting it.
 | D46 | Card hints are **generated from effects data** | Options carry effects plus an optional plain-words note; gambles name both outcomes | Hand-written hints drifted from the numbers and hid costs (R15). A test checks every effect shows in its hint |
 | D47 | **This build ends at Series A** (stopgap for Q6) | Growth stops at 60 employees; the Series A screen offers a new run or to keep playing | Past ~110 employees upkeep outran every tier-1 tool, so "keep going" led into a guaranteed collapse. Lift it when tier 2 exists |
 | D48 | **Balance harness with player profiles and asserted bands** | `npm run balance`: good, average, careless and absent players who answer cards like that player would; paired comparisons count misses; six bands fail the run if broken | The old bots took every card default, which made security look like a tax (R3). Results in ROADMAP session 4 |
+| D49 | Visual follow-ups (session 4, director-approved) | **The wallboard is a freestanding screen facing the default camera; the left panel is a summary with drill-downs, and ticket load and upkeep are shown separately; the office fills up to 44 people at 60 employees by densifying the main floor (no new wing); reduce motion is a setting** | F1, F3 + Op5, R13, R17 from the review. A wing was rejected as costlier and out of frame at the default camera. Details in TECH §3.2 |
 
 ## Open questions (to resolve during development)
 
